@@ -6,10 +6,13 @@ Existing branches are preserved; this workflow change does not delete them.
 
 ## Automatic Beta
 
-Relevant mobile, package, dependency, and iOS workflow changes pushed to `main`
-run CI checks and then build one iOS IPA. Documentation-only changes do not
-build an IPA. The `iOS Beta` workflow can also be run manually on `main`.
+Relevant mobile, package, dependency, and workflow changes pushed to `main`
+run CI checks and then build an iOS IPA and an Android APK in parallel. The
+`Mobile Beta` workflow can also be run manually on `main`.
 Feature branches no longer publish Beta releases automatically.
+
+Download the test-signed Android APK from the workflow run's Artifacts
+section. The Android artifact is retained for 30 days.
 
 The native app version in `apps/mobile/app.config.ts` is the version source.
 For example, app version `1.5.0`, workflow run `42`, attempt `1` produces:

@@ -1,4 +1,4 @@
-name: iOS Beta
+name: Mobile Beta
 
 on:
   push:
@@ -12,6 +12,7 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
+      - "patches/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/ios-*.yml"
   workflow_dispatch:
@@ -29,9 +30,65 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   beta:
+    name: iOS Beta
     needs: checks
     permissions:
       contents: write
     uses: ./.github/workflows/ios-package.yml
     with:
       channel: beta
+
+  android:
+    name: Build Android Beta APK
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CODEX_RELAY_RELEASE_CHANNEL: beta
+      SIDELOAD_BUILD: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build relay package
+        run: pnpm --filter codex-relay build
+
+      - name: Generate Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Build sideloadable APK
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 :app:assembleRelease
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodexRelay-Android-beta-${{ github.run_number }}-${{ github.run_attempt }}
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
