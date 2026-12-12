@@ -1,7 +1,7 @@
-diff --git a/cpp/md4c/md4c.c b/cpp/md4c/md4c.c
---- a/cpp/md4c/md4c.c
-+++ b/cpp/md4c/md4c.c
-@@ -622,6 +622,13 @@
+diff --git a/cpp/enrmrkd/enrmrkd.c b/cpp/enrmrkd/enrmrkd.c
+--- a/cpp/enrmrkd/enrmrkd.c
++++ b/cpp/enrmrkd/enrmrkd.c
+@@ -617,6 +617,13 @@
              return ISWHITESPACE_(codepoint);
  
          return (md_unicode_bsearch__(codepoint, WHITESPACE_MAP, SIZEOF_ARRAY(WHITESPACE_MAP)) >= 0);
@@ -15,7 +15,7 @@ diff --git a/cpp/md4c/md4c.c b/cpp/md4c/md4c.c
      }
  
      static int
-@@ -898,6 +905,8 @@
+@@ -893,6 +900,8 @@
  
      #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf16le__(STR(off), ctx->size - (off), NULL))
      #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf16le_before__(ctx, off))
@@ -24,7 +24,7 @@ diff --git a/cpp/md4c/md4c.c b/cpp/md4c/md4c.c
  
      static inline int
      md_decode_unicode(const CHAR* str, OFF off, SZ str_size, SZ* p_char_size)
-@@ -979,6 +988,8 @@
+@@ -974,6 +983,8 @@
  
      #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
      #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf8_before__(ctx, off))
@@ -33,7 +33,7 @@ diff --git a/cpp/md4c/md4c.c b/cpp/md4c/md4c.c
  
      static inline unsigned
      md_decode_unicode(const CHAR* str, OFF off, SZ str_size, SZ* p_char_size)
-@@ -992,6 +1003,8 @@
+@@ -987,6 +998,8 @@
  
      #define ISUNICODEPUNCT(off)             ISPUNCT(off)
      #define ISUNICODEPUNCTBEFORE(off)       ISPUNCT((off)-1)
@@ -42,7 +42,7 @@ diff --git a/cpp/md4c/md4c.c b/cpp/md4c/md4c.c
  
      static inline void
      md_get_unicode_fold_info(unsigned codepoint, MD_UNICODE_FOLD_INFO* info)
-@@ -3301,6 +3314,13 @@
+@@ -3330,6 +3343,13 @@
                  else
                      right_level = 2;
  

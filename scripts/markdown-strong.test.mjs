@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(new URL("../apps/mobile/package.json", import.meta.url));
 const packagePath = require.resolve("react-native-enriched-markdown/package.json");
-const parserDirectory = join(dirname(packagePath), "cpp", "md4c");
+const parserDirectory = join(dirname(packagePath), "cpp", "enrmrkd");
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "codex-relay-markdown-"));
 const executable = join(temporaryDirectory, "markdown-parser");
 
@@ -19,10 +19,11 @@ before(() => {
     [
       "-std=c99",
       "-O2",
+      "-DENRMRKD_USE_UTF8=1",
       "-I",
       parserDirectory,
       fileURLToPath(new URL("fixtures/markdown-parser.c", import.meta.url)),
-      join(parserDirectory, "md4c.c"),
+      join(parserDirectory, "enrmrkd.c"),
       "-o",
       executable,
     ],
