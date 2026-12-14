@@ -2,6 +2,17 @@ name: Build Android APK
 
 on:
   workflow_call:
+    secrets:
+      ANDROID_RELEASE_KEYSTORE_BASE64:
+        required: false
+      ANDROID_RELEASE_STORE_PASSWORD:
+        required: false
+      ANDROID_RELEASE_KEY_ALIAS:
+        required: false
+      ANDROID_RELEASE_KEY_PASSWORD:
+        required: false
+      ANDROID_RELEASE_CERT_SHA256:
+        required: false
     inputs:
       version:
         description: Android version name

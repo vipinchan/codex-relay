@@ -133,6 +133,27 @@ test("native package publication does not also deploy an OTA bundle", () => {
   assert.doesNotMatch(releaseWorkflow, /hot-updater deploy|HOT_UPDATER_PRIVATE_KEY/);
 });
 
+test("only the release caller forwards the Android environment secrets", () => {
+  const workflow = (name) =>
+    readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+  const release = workflow("mobile-release");
+  const android = workflow("build-android");
+  const preview = workflow("mobile-build");
+  for (const suffix of [
+    "KEYSTORE_BASE64",
+    "KEY_ALIAS",
+    "KEY_PASSWORD",
+    "STORE_PASSWORD",
+    "CERT_SHA256",
+  ]) {
+    const key = `ANDROID_RELEASE_${suffix}`;
+    assert.ok(release.includes(`${key}: \${{ secrets.${key} }}`), key);
+    assert.ok(android.split("permissions:")[0].includes(`${key}:`), key);
+    assert.ok(!preview.includes(key));
+  }
+  assert.doesNotMatch(preview + release, /secrets: inherit/);
+});
+
 test("ordinary pushes cannot build native packages or publish releases", () => {
   for (const name of ["mobile-build", "mobile-release", "release", "build-ios", "build-android"]) {
     const workflow = readFileSync(
