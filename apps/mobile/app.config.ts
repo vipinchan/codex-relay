@@ -9,10 +9,15 @@ const hotUpdaterApiKey =
   process.env.EXPO_PUBLIC_HOT_UPDATER_API_KEY?.trim() || process.env.HOT_UPDATER_API_KEY?.trim();
 
 export default function appConfig(_context: ConfigContext): ExpoConfig {
+  const androidBuildNumber = process.env.CODEX_RELAY_ANDROID_BUILD_NUMBER;
+  const androidArch = process.env.CODEX_RELAY_ANDROID_ARCH;
+  const androidR8 = process.env.CODEX_RELAY_ANDROID_R8 === "true";
+  const releaseChannel = process.env.CODEX_RELAY_RELEASE_CHANNEL;
+
   return {
     name: "Codex Relay",
     slug: "codex-relay",
-    version: "1.5.0",
+    version: process.env.CODEX_RELAY_ANDROID_VERSION ?? "1.5.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: "codex-relay",
@@ -39,6 +44,7 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
       },
     },
     android: {
+      versionCode: androidBuildNumber ? Number(androidBuildNumber) : undefined,
       adaptiveIcon: {
         backgroundColor: appearanceConfig.imageBackground,
         foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -103,7 +109,8 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
         : [
             "@hot-updater/expo",
             {
-              channel: process.env.CODEX_RELAY_RELEASE_CHANNEL === "beta" ? "beta" : "production",
+              channel:
+                releaseChannel === "beta" || releaseChannel === "preview" ? "beta" : "production",
               publicKeyPath: "./keys/public-key.pem",
             },
           ],
@@ -118,6 +125,16 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
         {
           android: {
             usesCleartextTraffic: true,
+            ...(androidArch && {
+              buildArchs:
+                androidArch === "arm64-v8a"
+                  ? ["arm64-v8a"]
+                  : ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"],
+              enableBundleCompression: true,
+              useLegacyPackaging: true,
+              enableMinifyInReleaseBuilds: androidR8,
+              enableShrinkResourcesInReleaseBuilds: androidR8,
+            }),
           },
         },
       ],

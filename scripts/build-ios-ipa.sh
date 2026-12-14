@@ -87,6 +87,13 @@ if [[ -z "$APP_PATH" ]]; then
   exit 1
 fi
 
+if [[ -n "${IOS_APP_VERSION:-}" ]]; then
+  plutil -replace CFBundleShortVersionString -string "$IOS_APP_VERSION" "$APP_PATH/Info.plist"
+fi
+if [[ -n "${IOS_BUILD_NUMBER:-}" ]]; then
+  plutil -replace CFBundleVersion -string "$IOS_BUILD_NUMBER" "$APP_PATH/Info.plist"
+fi
+
 # Apply an ad-hoc signature so the packaged app bundle is structurally valid
 # for compatible sideloading installers.
 codesign --force --deep --sign - "$APP_PATH"

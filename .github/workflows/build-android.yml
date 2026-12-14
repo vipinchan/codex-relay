@@ -1,0 +1,198 @@
+name: Build Android APK
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Android version name
+        required: true
+        type: string
+      build_number:
+        description: Android version code
+        required: true
+        type: string
+      channel:
+        description: beta, stable, or preview
+        required: true
+        type: string
+      arch:
+        description: arm64-v8a or universal
+        required: true
+        type: string
+    outputs:
+      artifact_name:
+        description: Name of the verified Android APK artifact
+        value: ${{ jobs.build.outputs.artifact_name || jobs.sign-release.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+env:
+  CODEX_RELAY_ANDROID_VERSION: ${{ inputs.version }}
+  CODEX_RELAY_ANDROID_BUILD_NUMBER: ${{ inputs.build_number }}
+  CODEX_RELAY_RELEASE_CHANNEL: ${{ inputs.channel }}
+  CODEX_RELAY_ANDROID_ARCH: ${{ inputs.arch }}
+  ANDROID_BUILD_TOOLS: "36.0.0"
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      unsigned_id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact_name: ${{ steps.preview.outputs.name }}
+    env:
+      SIDELOAD_BUILD: "1"
+      CODEX_RELAY_ANDROID_R8: ${{ vars.ANDROID_ENABLE_R8 }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Validate Android inputs and test verification
+        run: |
+          node scripts/android-build.mjs validate
+          node --test scripts/android-build.test.mjs
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK packages
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            "platforms;android-36" "build-tools;35.0.0" "build-tools;$ANDROID_BUILD_TOOLS" \
+            "ndk;27.0.12077973" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build relay package
+        run: pnpm --filter codex-relay build
+
+      - name: Generate Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Disable Expo template release signing
+        run: node scripts/android-build.mjs prepare-unsigned apps/mobile/android/app/build.gradle
+
+      - name: Assemble unsigned APK
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64 :app:assembleRelease
+
+      - name: Verify unsigned APK
+        run: node scripts/android-build.mjs verify apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Stage unsigned APK for the signing job
+        if: inputs.channel != 'preview'
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android-${{ inputs.arch }}-${{ github.run_attempt }}
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Sign and verify preview APK
+        if: inputs.channel == 'preview'
+        id: preview
+        run: |
+          bash scripts/sign-android.sh \
+            apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/android/CodexRelay-$CODEX_RELAY_ANDROID_VERSION-$CODEX_RELAY_ANDROID_ARCH.apk"
+          printf 'name=android-%s\n' "$CODEX_RELAY_ANDROID_ARCH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload verified preview APK
+        if: inputs.channel == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.preview.outputs.name }}
+          retention-days: 7
+          overwrite: true
+          path: ${{ runner.temp }}/android/CodexRelay-${{ inputs.version }}-${{ inputs.arch }}.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  sign-release:
+    name: Sign Android release APK
+    if: inputs.channel == 'beta' || inputs.channel == 'stable'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    outputs:
+      artifact_name: ${{ steps.release.outputs.name }}
+    steps:
+      - name: Check out signing and verification scripts
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/android-build.mjs
+            /scripts/sign-android.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android build tools
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            "build-tools;$ANDROID_BUILD_TOOLS"
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned_id }}
+          path: ${{ runner.temp }}/unsigned-android
+
+      - name: Sign and verify release APK
+        id: release
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          bash scripts/sign-android.sh \
+            "$RUNNER_TEMP/unsigned-android/app-release-unsigned.apk" \
+            "$RUNNER_TEMP/android/CodexRelay-$CODEX_RELAY_ANDROID_VERSION-$CODEX_RELAY_ANDROID_ARCH.apk"
+          printf 'name=android-%s\n' "$CODEX_RELAY_ANDROID_ARCH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload verified release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.name }}
+          retention-days: 7
+          overwrite: true
+          path: ${{ runner.temp }}/android/CodexRelay-${{ inputs.version }}-${{ inputs.arch }}.apk
+          if-no-files-found: error
+          compression-level: 0

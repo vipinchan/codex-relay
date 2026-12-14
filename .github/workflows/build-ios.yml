@@ -1,0 +1,134 @@
+name: Build iOS IPA
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: IPA version, including any prerelease suffix
+        required: true
+        type: string
+      build_number:
+        description: Native iOS build number
+        required: true
+        type: string
+      channel:
+        description: beta, stable, or preview
+        required: true
+        type: string
+    outputs:
+      artifact_name:
+        description: Name of the uploaded IPA artifact
+        value: ${{ jobs.build.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    outputs:
+      artifact_name: ${{ steps.metadata.outputs.artifact_name }}
+    env:
+      MOBILE_RELEASE_VERSION: ${{ inputs.version }}
+      IOS_BUILD_NUMBER: ${{ inputs.build_number }}
+
+    steps:
+      - name: Validate build inputs
+        id: metadata
+        shell: bash
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_CHANNEL" in
+            stable) update_channel=production ;;
+            beta|preview) update_channel=beta ;;
+            *) echo "::error::channel must be beta, stable, or preview"; exit 1 ;;
+          esac
+
+          version_pattern='^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$MOBILE_RELEASE_VERSION" =~ $version_pattern ]]; then
+            echo "::error::version must be X.Y.Z with an optional prerelease or build metadata"
+            exit 1
+          fi
+          native_version="${BASH_REMATCH[1]}"
+
+          if [[ ! "$IOS_BUILD_NUMBER" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::build_number must contain one to three dot-separated integers, starting with a positive integer"
+            exit 1
+          fi
+
+          {
+            echo "artifact_name=ios"
+            echo "ipa_name=CodexRelay-$MOBILE_RELEASE_VERSION.ipa"
+            echo "native_version=$native_version"
+            echo "update_channel=$update_channel"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-${{ runner.arch }}-ios-pods-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts', 'patches/**') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build IPA
+        env:
+          CODEX_RELAY_RELEASE_CHANNEL: ${{ steps.metadata.outputs.update_channel }}
+          IOS_APP_VERSION: ${{ steps.metadata.outputs.native_version }}
+          IOS_IPA_NAME: ${{ steps.metadata.outputs.ipa_name }}
+        run: bash scripts/build-ios-ipa.sh
+
+      - name: Verify packaged version and build number
+        shell: bash
+        env:
+          IOS_APP_VERSION: ${{ steps.metadata.outputs.native_version }}
+          IOS_IPA_NAME: ${{ steps.metadata.outputs.ipa_name }}
+        run: |
+          python3 - "dist/ios/$IOS_IPA_NAME" "$IOS_APP_VERSION" "$IOS_BUILD_NUMBER" <<'PY'
+          import plistlib
+          import re
+          import sys
+          from zipfile import ZipFile
+
+          ipa_path, version, build_number = sys.argv[1:]
+          with ZipFile(ipa_path) as ipa:
+              plists = [name for name in ipa.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", name)]
+              if len(plists) != 1:
+                  sys.exit("::error::IPA must contain exactly one top-level app Info.plist")
+              info = plistlib.loads(ipa.read(plists[0]))
+
+          for field, expected in (("CFBundleShortVersionString", version), ("CFBundleVersion", build_number)):
+              actual = info.get(field)
+              if actual != expected:
+                  sys.exit(f"::error::{field} is {actual!r}, expected {expected!r}")
+              print(f"{field}={actual}")
+          PY
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.metadata.outputs.artifact_name }}
+          path: dist/ios/${{ steps.metadata.outputs.ipa_name }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: true

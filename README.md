@@ -199,12 +199,13 @@ Changes to the published `codex-relay` package should include a changeset:
 pnpm changeset
 ```
 
-Commit the generated file with the change. The release workflow maintains a
-release pull request and publishes it after that pull request is merged. See
+Commit the generated file with the change. Dispatch `npm Release` on `main` to
+prepare a release pull request, then dispatch `publish` after merge. See
 [the Changesets guide](./.changeset/README.md) for the release process.
 
-iOS Beta packages are built from `main` after checks pass. Stable iOS packages
-are published from explicit `vX.Y.Z` tags. See [the mobile release guide](./docs/mobile-releases.md)
+Use `Mobile Build` for test packages and `Mobile Release` on `main` for a
+Beta with both an ARM64 APK and an IPA. Stable releases require explicit
+`vX.Y.Z` tags. See [the mobile release guide](./docs/mobile-releases.md)
 for versioning, tag commands, and OTA boundaries.
 
 ## Common Commands

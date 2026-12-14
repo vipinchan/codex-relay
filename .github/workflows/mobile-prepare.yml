@@ -1,0 +1,51 @@
+name: Prepare mobile packages
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        required: true
+        type: string
+    outputs:
+      version:
+        value: ${{ jobs.metadata.outputs.version }}
+      build_number:
+        value: ${{ jobs.metadata.outputs.build_number }}
+      channel:
+        value: ${{ jobs.metadata.outputs.channel }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  metadata:
+    needs: checks
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      build_number: ${{ steps.resolve.outputs.build_number }}
+      channel: ${{ steps.resolve.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require release commit on main
+        if: inputs.channel != 'preview'
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: resolve
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        run: |
+          pnpm --filter @codex-relay/mobile exec expo config --json > "$RUNNER_TEMP/config.json"
+          node scripts/mobile-release-metadata.mjs "$RUNNER_TEMP/config.json"

@@ -1,0 +1,47 @@
+name: Mobile Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [android, ios, all]
+        default: android
+        required: true
+      arch:
+        type: choice
+        options: [arm64-v8a, universal]
+        default: arm64-v8a
+        required: true
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["build:all","build:android","build:ios"]'), github.event.label.name)
+    uses: ./.github/workflows/mobile-prepare.yml
+    with:
+      channel: preview
+
+  ios:
+    needs: prepare
+    if: inputs.platform == 'ios' || inputs.platform == 'all' || github.event.label.name == 'build:ios' || github.event.label.name == 'build:all'
+    uses: ./.github/workflows/build-ios.yml
+    with:
+      channel: preview
+      version: ${{ needs.prepare.outputs.version }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+
+  android:
+    needs: prepare
+    if: inputs.platform == 'android' || inputs.platform == 'all' || github.event.label.name == 'build:android' || github.event.label.name == 'build:all'
+    uses: ./.github/workflows/build-android.yml
+    with:
+      channel: preview
+      version: ${{ needs.prepare.outputs.version }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      arch: ${{ inputs.arch || 'arm64-v8a' }}

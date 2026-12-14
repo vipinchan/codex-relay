@@ -5,10 +5,16 @@ import { fileURLToPath } from "node:url";
 const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const runIdentifierPattern = /^[1-9]\d*$/;
 
-export function resolveIosRelease({ channel, appVersion, ref, runNumber, runAttempt }) {
+export function resolveMobileRelease({ channel, appVersion, ref, runNumber }) {
   if (typeof appVersion !== "string" || stableVersionPattern.exec(appVersion)?.[0] !== appVersion) {
     throw new Error("The configured native app version must be X.Y.Z");
   }
+  if (typeof runNumber !== "string" || runIdentifierPattern.exec(runNumber)?.[0] !== runNumber) {
+    throw new Error("Expected a positive workflow run number");
+  }
+  const sequence = Number(runNumber) + 62;
+  const buildNumber = 10000 + sequence;
+  if (buildNumber > 2100000000) throw new Error("Android versionCode exceeds the platform limit");
   let version;
   if (channel === "stable") {
     if (ref !== `refs/tags/v${appVersion}`) {
@@ -19,34 +25,26 @@ export function resolveIosRelease({ channel, appVersion, ref, runNumber, runAtte
     if (ref !== "refs/heads/main") {
       throw new Error("Beta releases must originate from main");
     }
-    for (const identifier of [runNumber, runAttempt]) {
-      if (
-        typeof identifier !== "string" ||
-        runIdentifierPattern.exec(identifier)?.[0] !== identifier
-      ) {
-        throw new Error("Beta releases require positive run and attempt numbers");
-      }
-    }
-    version = `${appVersion}-beta.${runNumber}.${runAttempt}`;
+    version = `${appVersion}-beta.${sequence}`;
+  } else if (channel === "preview") {
+    version = `${appVersion}-preview.${runNumber}`;
   } else {
-    throw new Error("Unknown iOS release channel");
+    throw new Error("Unknown mobile release channel");
   }
   return {
     version,
-    tag: `v${version}`,
-    ipa: `CodexRelay-${version}.ipa`,
-    prerelease: channel === "beta",
+    build_number: String(buildNumber),
+    channel,
   };
 }
 
 function main() {
   const config = JSON.parse(readFileSync(process.argv[2], "utf8"));
-  const metadata = resolveIosRelease({
+  const metadata = resolveMobileRelease({
     channel: process.env.RELEASE_CHANNEL,
     appVersion: config.version,
     ref: process.env.GITHUB_REF,
     runNumber: process.env.GITHUB_RUN_NUMBER,
-    runAttempt: process.env.GITHUB_RUN_ATTEMPT,
   });
   appendFileSync(
     process.env.GITHUB_OUTPUT,

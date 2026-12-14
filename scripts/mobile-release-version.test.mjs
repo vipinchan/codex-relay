@@ -125,10 +125,25 @@ test("prepares the production iOS App Store configuration", () => {
 
 test("native package publication does not also deploy an OTA bundle", () => {
   const releaseWorkflow = readFileSync(
-    new URL("../.github/workflows/ios-package.yml", import.meta.url),
+    new URL("../.github/workflows/mobile-release.yml", import.meta.url),
     "utf8",
   );
 
-  assert.match(releaseWorkflow, /gh release create/);
+  assert.match(releaseWorkflow, /node scripts\/publish-mobile\.mjs/);
   assert.doesNotMatch(releaseWorkflow, /hot-updater deploy|HOT_UPDATER_PRIVATE_KEY/);
+});
+
+test("ordinary pushes cannot build native packages or publish releases", () => {
+  for (const name of ["mobile-build", "mobile-release", "release", "build-ios", "build-android"]) {
+    const workflow = readFileSync(
+      new URL(`../.github/workflows/${name}.yml`, import.meta.url),
+      "utf8",
+    );
+    const triggers = workflow.split("permissions:")[0];
+    assert.doesNotMatch(triggers, /branches:/);
+    if (name === "mobile-build") assert.match(triggers, /types: \[labeled\]/);
+    else assert.doesNotMatch(triggers, /pull_request:/);
+    if (name !== "mobile-release") assert.doesNotMatch(triggers, /push:/);
+    if (name.startsWith("build-")) assert.doesNotMatch(workflow, /contents: write|gh release/);
+  }
 });

@@ -13,9 +13,10 @@ a concise user-facing summary. Commit the generated Markdown file with the
 change. Repository-only changes that do not affect the published package do
 not need a changeset.
 
-Do not edit the package version or changelog manually. On pushes to `main`, the
-release workflow creates or updates a release pull request. Merging that pull
-request publishes the new version to npm and creates a matching GitHub release.
+Do not edit the package version or changelog manually. Run `npm Release` on
+`main` with `prepare` to create or update the release pull request. After
+merging it, check the version on `main` and dispatch `publish` to run Changesets.
+Ordinary pushes never publish packages.
 
 The workflow uses npm Trusted Publishing when it is configured for
 `gronxb/codex-relay` and `.github/workflows/release.yml`. A repository

@@ -1,0 +1,83 @@
+name: Mobile Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_universal:
+        description: Also publish an Android universal APK
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    uses: ./.github/workflows/mobile-prepare.yml
+    with:
+      channel: ${{ github.event_name == 'push' && 'stable' || 'beta' }}
+
+  ios:
+    needs: prepare
+    uses: ./.github/workflows/build-ios.yml
+    with:
+      channel: ${{ needs.prepare.outputs.channel }}
+      version: ${{ needs.prepare.outputs.version }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+
+  android:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.include_universal && '["arm64-v8a","universal"]' || '["arm64-v8a"]') }}
+    uses: ./.github/workflows/build-android.yml
+    with:
+      channel: ${{ needs.prepare.outputs.channel }}
+      version: ${{ needs.prepare.outputs.version }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      arch: ${{ matrix.arch }}
+
+  publish:
+    needs: [prepare, ios, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          name: ios
+          path: dist/mobile
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: android-*
+          merge-multiple: true
+          path: dist/mobile
+      - name: Check build order and compare package sizes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: node scripts/mobile-release-report.mjs
+      - name: Verify and publish both platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          INCLUDE_UNIVERSAL: ${{ inputs.include_universal || false }}
+        run: node scripts/publish-mobile.mjs
