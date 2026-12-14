@@ -299,7 +299,11 @@ export async function publishMobile({
     } catch (error) {
       createError = error;
     }
-    draft = currentDraft();
+    for (const delay of [0, 1000, 2000, 4000, 8000]) {
+      if (delay) await wait(delay);
+      draft = currentDraft();
+      if (draft) break;
+    }
     if (!draft || (created && created.id !== draft.id)) {
       throw createError ?? new Error(`Could not confirm the draft for ${tag}`);
     }

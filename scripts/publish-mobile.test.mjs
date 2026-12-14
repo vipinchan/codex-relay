@@ -95,7 +95,13 @@ function fixture(t, options = {}) {
       events.push("tag");
       return json({ object: ref });
     }
-    if (route === "/releases" && method === "GET") return lines(releases);
+    if (route === "/releases" && method === "GET") {
+      if (releases.length && options.delayedReads > 0) {
+        options.delayedReads -= 1;
+        return "";
+      }
+      return lines(releases);
+    }
     if (route === "/releases" && method === "POST") {
       const body = JSON.parse(config.input);
       assert.equal(body.target_commitish, sha);
@@ -193,6 +199,13 @@ test("publishes a Beta only after every draft asset is downloaded and verified",
   assert.match(f.releases[0].body, /docs\/mobile-releases\.md/);
   assert.ok(f.releases[0].body.includes(f.ipa));
   assert.match(readFileSync(f.env.GITHUB_STEP_SUMMARY, "utf8"), /Anonymous downloads verified/);
+});
+
+test("waits for a newly created draft to appear without creating a second one", async (context) => {
+  const scenario = fixture(context, { delayedReads: 2 });
+  await scenario.publish();
+  assert.equal(scenario.releases.length, 1);
+  assert.equal(scenario.releases[0].draft, false);
 });
 
 test("stable requires an existing matching tag and accepts an annotated tag", async (t) => {
