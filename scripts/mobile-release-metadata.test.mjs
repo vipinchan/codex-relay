@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { resolveMobileRelease } from "./mobile-release-metadata.mjs";
+
+test("CLI validation still runs through a symlinked checkout", (context) => {
+  const root = mkdtempSync(join(tmpdir(), "mobile-cli-"));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync(new URL(".", import.meta.url), join(root, "scripts"), "junction");
+  for (const script of ["android-build", "mobile-release-metadata", "mobile-release-report"]) {
+    const result = spawnSync(process.execPath, [join(root, "scripts", `${script}.mjs`)], {
+      cwd: root,
+      env: { PATH: root },
+    });
+    assert.equal(result.status, 1, `${script} should fail without inputs`);
+  }
+});
 
 test("both platforms continue after beta 62 and keep their version on retry", () => {
   const input = {
