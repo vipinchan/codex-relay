@@ -77,9 +77,11 @@ vi.mock("expo-file-system", () => {
       delete() {
         rmSync(this.uri);
       }
-      move(destination: { uri: string }) {
+      async move(destination: { uri: string }) {
+        // Expo SDK57's native move completes asynchronously. Never depend on
+        // the source JS reference reflecting the new URI immediately.
+        await Promise.resolve();
         renameSync(this.uri, destination.uri);
-        this.uri = destination.uri;
       }
       open() {
         const descriptor = openSync(this.uri, "r+");

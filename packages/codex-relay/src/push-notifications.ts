@@ -3,25 +3,36 @@ import type { PairingSessionStore } from "./pairing-store.js";
 const expoPushEndpoint = "https://exp.host/--/api/v2/push/send";
 const expoPushChunkSize = 100;
 
-export type PushNotificationIntent = "turn_terminal" | "action_required";
+export type PushNotificationIntent = "turn_terminal" | "action_required" | "workflow_update";
+export type WorkflowNotificationState =
+  | "waiting_review"
+  | "waiting_collaboration"
+  | "waiting_manual"
+  | "waiting_script"
+  | "blocked"
+  | "completed";
 
 export type RelayPushNotification = {
   body: string;
   data: {
     intent: PushNotificationIntent;
-    threadId: string;
+    threadId?: string;
     turnId?: string;
+    workflowRunId?: string;
+    workflowState?: WorkflowNotificationState;
   };
   title: string;
   to: string;
 };
 
-export type PushNotificationEvent = {
-  intent: PushNotificationIntent;
-  threadId: string;
-  threadTitle?: string;
-  turnId?: string;
-};
+export type PushNotificationEvent =
+  | {
+      intent: "turn_terminal" | "action_required";
+      threadId: string;
+      threadTitle?: string;
+      turnId?: string;
+    }
+  | { intent: "workflow_update"; workflowRunId: string; workflowState: WorkflowNotificationState };
 
 export type PushNotificationDelivery = {
   invalidExpoPushTokens: readonly string[];
@@ -124,9 +135,10 @@ export function createPushNotificationDispatcher(input: {
 }
 
 function notificationEnabled(
-  subscription: { actionRequired: boolean; turnTerminal: boolean },
+  subscription: { actionRequired: boolean; turnTerminal: boolean; workflowUpdates?: boolean },
   intent: PushNotificationIntent,
 ) {
+  if (intent === "workflow_update") return subscription.workflowUpdates === true;
   return intent === "action_required" ? subscription.actionRequired : subscription.turnTerminal;
 }
 
@@ -135,6 +147,20 @@ function notificationForEvent(
   event: PushNotificationEvent,
   remainingUsagePercent?: number,
 ): RelayPushNotification {
+  if (event.intent === "workflow_update") {
+    const body =
+      event.workflowState === "completed"
+        ? "Workflow completed."
+        : event.workflowState === "blocked"
+          ? "Workflow needs attention."
+          : "Workflow is waiting for your action.";
+    return {
+      body,
+      title: "Workflow",
+      data: { intent: event.intent, workflowRunId: event.workflowRunId, workflowState: event.workflowState },
+      to: expoPushToken,
+    };
+  }
   return {
     body:
       event.intent === "action_required"

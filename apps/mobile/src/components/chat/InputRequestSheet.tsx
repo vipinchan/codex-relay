@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -15,7 +16,7 @@ import { useTheme } from "@/hooks/use-theme";
 
 import { inputRequestAnswers, type InputRequestQuestion } from "./input-request-answers";
 
-const zh = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 const tr = (chinese: string, english: string) => (zh ? chinese : english);
 
 export function InputRequestSheet({

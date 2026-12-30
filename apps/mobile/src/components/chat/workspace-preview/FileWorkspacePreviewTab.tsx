@@ -51,8 +51,10 @@ const FILE_SEARCH_BAR_HEIGHT = 34;
 const FILE_EXPLORER_BODY_HEIGHT = FILE_SEARCH_BAR_HEIGHT + Spacing.one + FILE_LIST_VIEWPORT_HEIGHT;
 export const FileWorkspacePreviewTab = memo(function FileWorkspacePreviewTab({
   workspacePath,
+  readOnly = false,
 }: {
   workspacePath?: string;
+  readOnly?: boolean;
 }) {
   const { getWorkspaceFileContent, listWorkspaceFiles } = useComputerOperations({
     getWorkspaceFileContent: rawGetWorkspaceFileContent,
@@ -113,7 +115,8 @@ export const FileWorkspacePreviewTab = memo(function FileWorkspacePreviewTab({
   });
   const fileContent = fileContentQuery.data;
   const editorLanguage = fileContent?.language || languageFromPath(fileContent?.path ?? "");
-  const canEditFile = Boolean(fileContent && !fileContent.binary && !fileContent.truncated);
+  const canEditFile =
+    !readOnly && Boolean(fileContent && !fileContent.binary && !fileContent.truncated);
   const isHtmlFile = (fileContent?.language ?? "") === "html";
   const isImageFile = Boolean(fileContent?.mimeType?.startsWith("image/"));
   const canRenderFile = isHtmlFile || isImageFile;
@@ -350,7 +353,13 @@ export const FileWorkspacePreviewTab = memo(function FileWorkspacePreviewTab({
                 }
               />
             ) : null}
-            <HeaderActionButton disabled={!canEditFile} label="Edit" onPress={openEditor} />
+            {!readOnly ? (
+              <HeaderActionButton disabled={!canEditFile} label="Edit" onPress={openEditor} />
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">
+                Read only
+              </ThemedText>
+            )}
           </View>
         </View>
         <View style={styles.editorMetaRow}>

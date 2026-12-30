@@ -29,6 +29,7 @@ export type PendingPairing = {
 export type PushNotificationPreferences = {
   actionRequired: boolean;
   includeRemainingUsage: boolean;
+  workflowUpdates?: boolean;
   turnTerminal: boolean;
 };
 
@@ -105,6 +106,7 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
       turn_terminal_enabled INTEGER NOT NULL,
       action_required_enabled INTEGER NOT NULL,
       include_remaining_usage_enabled INTEGER NOT NULL DEFAULT 0,
+      workflow_updates_enabled INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -296,7 +298,8 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
                   platform,
                   turn_terminal_enabled AS turnTerminal,
                   action_required_enabled AS actionRequired,
-                  include_remaining_usage_enabled AS includeRemainingUsage
+                  include_remaining_usage_enabled AS includeRemainingUsage,
+                  workflow_updates_enabled AS workflowUpdates
            FROM push_notification_subscriptions
            WHERE client_session_id = ?`,
         )
@@ -337,7 +340,8 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
                   subscriptions.platform,
                   subscriptions.turn_terminal_enabled AS turnTerminal,
                   subscriptions.action_required_enabled AS actionRequired,
-                  subscriptions.include_remaining_usage_enabled AS includeRemainingUsage
+                  subscriptions.include_remaining_usage_enabled AS includeRemainingUsage,
+                  subscriptions.workflow_updates_enabled AS workflowUpdates
            FROM push_notification_subscriptions AS subscriptions
            INNER JOIN pairing_sessions AS sessions
              ON sessions.client_session_id = subscriptions.client_session_id
@@ -449,16 +453,18 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
              turn_terminal_enabled,
              action_required_enabled,
              include_remaining_usage_enabled,
+             workflow_updates_enabled,
              created_at,
              updated_at
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           VALUES (?, ?, ?, ?, ?, ?, COALESCE(?,0), ?, ?)
            ON CONFLICT(client_session_id) DO UPDATE SET
              expo_push_token = excluded.expo_push_token,
              platform = excluded.platform,
              turn_terminal_enabled = excluded.turn_terminal_enabled,
              action_required_enabled = excluded.action_required_enabled,
              include_remaining_usage_enabled = excluded.include_remaining_usage_enabled,
+             workflow_updates_enabled = COALESCE(?,workflow_updates_enabled),
              updated_at = excluded.updated_at`,
         )
         .run(
@@ -468,8 +474,10 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
           subscription.turnTerminal ? 1 : 0,
           subscription.actionRequired ? 1 : 0,
           subscription.includeRemainingUsage ? 1 : 0,
+          subscription.workflowUpdates === undefined ? null : Number(subscription.workflowUpdates),
           now,
           now,
+          subscription.workflowUpdates === undefined ? null : Number(subscription.workflowUpdates),
         );
     },
   };
@@ -508,6 +516,11 @@ export async function createTursoPairingSessionStore(path: string): Promise<Pair
   async function ensurePushNotificationSubscriptionColumns() {
     const rows = await db.prepare("PRAGMA table_info(push_notification_subscriptions)").all();
     const columns = new Set(resultRows(rows).map((row) => String(row.name)));
+    if (!columns.has("workflow_updates_enabled")) {
+      await db.exec(
+        "ALTER TABLE push_notification_subscriptions ADD COLUMN workflow_updates_enabled INTEGER NOT NULL DEFAULT 0",
+      );
+    }
     if (!columns.has("include_remaining_usage_enabled")) {
       await db.exec(
         "ALTER TABLE push_notification_subscriptions ADD COLUMN include_remaining_usage_enabled INTEGER NOT NULL DEFAULT 0",
@@ -567,6 +580,7 @@ function pushNotificationSubscriptionFromRow(
     clientSessionId: row.clientSessionId,
     expoPushToken: row.expoPushToken,
     includeRemainingUsage: Number(row.includeRemainingUsage) === 1,
+    ...(Number(row.workflowUpdates) === 1 ? { workflowUpdates: true } : {}),
     platform,
     turnTerminal: Number(row.turnTerminal) === 1,
   };

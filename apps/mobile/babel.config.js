@@ -1,9 +1,10 @@
 module.exports = function (api) {
-  api.cache(true);
+  const isWeb = api.caller((caller) => caller?.platform === "web");
   return {
     presets: ["babel-preset-expo"],
     plugins: [
-      "@babel/plugin-transform-async-to-generator",
+      // Preserve native behavior; modern web async iterables must stay async.
+      ...(isWeb ? [] : ["@babel/plugin-transform-async-to-generator"]),
       [
         "react-native-unistyles/plugin",
         {

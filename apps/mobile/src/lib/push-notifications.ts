@@ -14,6 +14,7 @@ const initialPushNotificationRegistrationStorageKey =
 export const defaultPushNotificationPreferences: PushNotificationPreferences = {
   actionRequired: true,
   includeRemainingUsage: false,
+  workflowUpdates: false,
   turnTerminal: true,
 };
 
@@ -85,6 +86,14 @@ export function markInitialPushNotificationRegistrationCompleted(
     `${initialPushNotificationRegistrationStorageKey}:${computerId ?? "unpaired"}`,
     true,
   );
+}
+
+export function notificationResponseWorkflowRunId(response: Notifications.NotificationResponse) {
+  const data = response.notification.request.content.data;
+  const id = data?.workflowRunId;
+  return data?.intent === "workflow_update" && typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)
+    ? id
+    : undefined;
 }
 
 export function notificationResponseThreadId(response: Notifications.NotificationResponse) {

@@ -1,0 +1,85 @@
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+const state = vi.hoisted(() => ({ actions: {} as Record<string, () => void>, push: vi.fn() }));
+vi.stubGlobal("React", React);
+vi.mock("./template-file-io", () => ({
+  exportTemplateJson: async () => {},
+  pickTemplateJson: async () => undefined,
+}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
+vi.mock("react-native", () => ({
+  View: ({ children }: { children: React.ReactNode }) => children,
+  ScrollView: () => null,
+  TextInput: () => null,
+  Pressable: ({
+    children,
+    accessibilityLabel,
+    onPress,
+  }: {
+    children: React.ReactNode;
+    accessibilityLabel: string;
+    onPress: () => void;
+  }) => {
+    state.actions[accessibilityLabel] = onPress;
+    return children;
+  },
+}));
+vi.mock("@/components/ui/icon", () => ({ Icon: () => null }));
+vi.mock("@/components/ui/text", () => ({
+  Text: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({}) }));
+vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () => ({}) }));
+vi.mock("@/components/chat/NewChatWorkspaceScreen", () => ({ NewChatWorkspaceScreen: () => null }));
+vi.mock("@/lib/codex-relay-api", () => ({
+  createBotConversation: () => undefined,
+  getCodexRelayCacheIdentity: () => "test",
+  listBotConversations: () => undefined,
+  listBots: () => undefined,
+}));
+vi.mock("expo-router", () => ({ router: { push: state.push } }));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({}),
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data:
+      queryKey[0] === "bots"
+        ? [{ id: "b", name: "Editor" }]
+        : [
+            {
+              id: "group-original",
+              kind: "group",
+              name: "Team",
+              workspacePath: "/fixture",
+              botIds: ["b"],
+            },
+            { id: "ordinary", kind: "direct", name: "Direct", botIds: ["b"] },
+          ],
+  }),
+}));
+vi.mock("@/components/bots/bot-ui", () => ({
+  BotPage: () => null,
+  botError: String,
+  botText: (_zh: string, en: string) => en,
+  BotRow: ({ title, onPress }: { title: string; onPress: () => void }) => {
+    state.actions[title] = onPress;
+    return title;
+  },
+  BotPrimaryButton: ({ label, onPress }: { label: string; onPress: () => void }) => {
+    state.actions[label] = onPress;
+    return label;
+  },
+}));
+import { WorkflowGroups } from "./WorkflowGroups";
+it("moves existing Group entries without changing their IDs; direct BOT chats stay excluded", () => {
+  const html = renderToStaticMarkup(<WorkflowGroups paired term="editor" />);
+  expect(html).toContain("Team");
+  expect(html).not.toContain("Direct");
+  state.actions.Team();
+  expect(state.push).toHaveBeenCalledWith({
+    pathname: "/bot-chat/[conversationId]",
+    params: { conversationId: "group-original" },
+  });
+  state.actions["New Group instance"]();
+  expect(state.push).toHaveBeenCalledWith("/workflow-group/new");
+});

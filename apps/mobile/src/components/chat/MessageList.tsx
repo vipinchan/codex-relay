@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import {
   type LegendListRenderItemProps,
   type MaintainScrollAtEndOptions,
@@ -21,7 +22,7 @@ const MAINTAIN_SCROLL_AT_END: MaintainScrollAtEndOptions = {
   on: { dataChange: true, itemLayout: true, layout: true },
 };
 const MAINTAIN_VISIBLE_CONTENT_POSITION = { data: true, size: true };
-const zh = (Intl.DateTimeFormat().resolvedOptions().locale || "en").toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 
 export function MessageList<Row>({
   controller,

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BotConversation } from "codex-relay/api-schema";
+import type { BotConversation, BotSessionBinding } from "codex-relay/api-schema";
 import { router, useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
@@ -49,9 +49,13 @@ type GroupPicker = "workspace" | "members" | "default";
 export function BotGroupSettingsScreen({
   conversation,
   filePath,
+  memberBinding,
+  memberSession,
 }: {
   conversation: BotConversation;
   filePath?: string;
+  memberBinding?: BotSessionBinding;
+  memberSession?: boolean;
 }) {
   const { deleteBotConversation, listBots, listThreads, updateBotConversation } =
     useComputerOperations({
@@ -96,7 +100,13 @@ export function BotGroupSettingsScreen({
   const patch = groupSettingsPatch(edit?.base ?? saved, draft);
   const dirty = Object.keys(patch).length > 0;
   const validWorkspace = draft.workspacePath.trim().startsWith("/");
-  const canSave = dirty && validGroupSettings(draft) && !busy && !picker;
+  const workspaceLocked = !!conversation.groupTemplate;
+  const canSave =
+    dirty &&
+    validGroupSettings(draft) &&
+    !busy &&
+    !picker &&
+    (!workspaceLocked || patch.workspacePath === undefined);
   const markdownPath = filePath ? botPreviewMarkdownPath(filePath, saved.workspacePath) : undefined;
 
   usePreventRemove(!allowLeave && (dirty || busy), ({ data }) => {
@@ -128,6 +138,7 @@ export function BotGroupSettingsScreen({
   }
 
   function openPicker(nextPicker: GroupPicker) {
+    if (nextPicker === "workspace" && workspaceLocked) return;
     Keyboard.dismiss();
     setPicker(nextPicker);
   }
@@ -247,6 +258,23 @@ export function BotGroupSettingsScreen({
         )
       ) : (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {memberSession ? (
+            <>
+              <Text style={styles.label}>{botText("会话归属", "Session associations")}</Text>
+              {memberBinding && memberBinding.botId ? (
+                <BotRow
+                  title={botText("关联 BOT", "Associated BOT")}
+                  subtitle={memberBinding.botName}
+                  onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId: memberBinding.botId } })}
+                />
+              ) : <Text style={styles.hint}>{botText("BOT 归属待确认", "BOT association unconfirmed")}</Text>}
+              <BotRow
+                title={botText("关联 Workflow 实例", "Associated Workflow instance")}
+                subtitle={conversation.name + " · Group"}
+                onPress={() => router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: conversation.id } })}
+              />
+            </>
+          ) : null}
           <Text style={styles.label}>{botText("群名", "Group name")}</Text>
           <TextInput
             accessibilityLabel={botText("群名", "Group name")}
@@ -260,14 +288,25 @@ export function BotGroupSettingsScreen({
             compact
             title={draft.workspacePath.split("/").filter(Boolean).pop() ?? draft.workspacePath}
             leading={<Icon name="folder" size={20} tintColor={theme.powerBlue} />}
-            trailing={<Text style={styles.link}>{botText("更换", "Change")}</Text>}
-            disabled={busy}
+            trailing={
+              <Text style={styles.link}>
+                {workspaceLocked ? botText("已锁定", "Locked") : botText("更换", "Change")}
+              </Text>
+            }
+            disabled={busy || workspaceLocked}
             onPress={() => openPicker("workspace")}
           />
           <Text selectable style={styles.hint}>
             {draft.workspacePath}
           </Text>
-          {!validWorkspace ? (
+          {workspaceLocked ? (
+            <Text style={styles.hint}>
+              {botText(
+                "实例工作目录已固定，更换目录请创建新实例。",
+                "The instance workspace is fixed. Create a new instance to change it.",
+              )}
+            </Text>
+          ) : !validWorkspace ? (
             <Text style={styles.hint}>
               {botText(
                 "请输入以 / 开头的 Mac 目录路径。",

@@ -1,3 +1,4 @@
+import { appText } from "@/lib/app-text";
 import { useEffect } from "react";
 import { Pressable, type ViewStyle } from "react-native";
 import Animated, {
@@ -46,8 +47,8 @@ export function FastToggle({
 
   return (
     <Pressable
-      accessibilityHint="1.5x speed, more usage"
-      accessibilityLabel="Fast"
+      accessibilityHint={appText("1.5 倍速度，消耗更多额度", "1.5x speed, more usage")}
+      accessibilityLabel={appText("快速", "Fast")}
       accessibilityRole="switch"
       accessibilityState={{ checked: enabled }}
       onPress={() => {
@@ -63,7 +64,7 @@ export function FastToggle({
         tintColor={enabled ? theme.powerBlue : theme.textSecondary}
       />
       <Text style={[styles.label, { color: enabled ? theme.text : theme.textSecondaryStrong }]}>
-        Fast
+        {appText("快速", "Fast")}
       </Text>
       <Animated.View style={[styles.track, trackStyle]}>
         <Animated.View style={[styles.thumb, { backgroundColor: theme.text }, thumbStyle]} />

@@ -43,12 +43,21 @@ export function resolveBreakpoint(width: number): LayoutBreakpoint {
   return "desktop";
 }
 
+export function shouldShowDesktopNavigation(
+  width: number,
+  isMac = isMacCatalystPlatform(),
+  isWeb = Platform.OS === "web",
+): boolean {
+  return (isMac || isWeb) && width >= BREAKPOINT_WIDE;
+}
+
 export function shouldShowDesktopWorkspace(
   width: number,
   isMac = isMacCatalystPlatform(),
   isPad = Boolean((Platform as { isPad?: boolean }).isPad),
+  isWeb = Platform.OS === "web",
 ): boolean {
-  if (isMac) {
+  if (isMac || isWeb) {
     return width >= BREAKPOINT_WIDE;
   }
   return isPad && width >= BREAKPOINT_WIDE;
@@ -57,8 +66,9 @@ export function shouldShowDesktopWorkspace(
 export function shouldShowThreeColumnDesktop(
   width: number,
   isMac = isMacCatalystPlatform(),
+  isWeb = Platform.OS === "web",
 ): boolean {
-  return isMac && width >= BREAKPOINT_DESKTOP;
+  return (isMac || isWeb) && width >= BREAKPOINT_DESKTOP;
 }
 
 export function clampSidebarWidth(width: number, availableWidth: number): number {

@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { chmod, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import {
   BotConversationSchema,
+  BotSessionBindingSchema,
   BotMemorySchema,
   BotMessageSchema,
   BotMessageRuntimeSchema,
@@ -19,8 +20,16 @@ import {
   type ChatMessage,
   type PromptAttachment,
   type PromptSkill,
+  type WorkflowLightRunCreate,
 } from "./api-schema.js";
 import { connect } from "./libsql-database.js";
+import {
+  assertWorkflowLightBotUnreferenced,
+  createWorkflowLightStore,
+  WorkflowLightConflict,
+  workflowWorkspaceIdentity,
+  verifyWorkflowWorkspace,
+} from "./workflow-light-store.js";
 
 type BotInput = Pick<Bot, "name" | "color" | "instructions" | "runtimeMode"> &
   Partial<
@@ -40,6 +49,8 @@ type ConversationInput =
       botIds: string[];
       defaultBotId: string;
     };
+
+export class BotArchivedError extends Error {}
 
 export type BotStore = Awaited<ReturnType<typeof createBotStore>>;
 
@@ -61,7 +72,7 @@ export async function createBotStore(path: string) {
       service_tier TEXT, runtime_mode TEXT NOT NULL,
       preferred_skills_json TEXT NOT NULL DEFAULT '[]',
       preferred_plugins_json TEXT NOT NULL DEFAULT '[]',
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, archived_at TEXT
     );
     CREATE TABLE IF NOT EXISTS bot_conversations (
       id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
@@ -127,12 +138,36 @@ export async function createBotStore(path: string) {
       "ALTER TABLE bot_conversations ADD COLUMN preferences_json TEXT NOT NULL DEFAULT '{}'",
     );
   }
+  for (const [name, type] of [
+    ["group_template_id", "TEXT"],
+    ["group_template_version", "INTEGER"],
+    ["group_request_id", "TEXT"],
+    ["group_request_digest", "TEXT"],
+    ["group_workspace_identity", "TEXT"],
+    ["group_preflight_digest", "TEXT"],
+  ]) {
+    if (!conversationColumns.some((c) => c.name === name))
+      await db.exec(`ALTER TABLE bot_conversations ADD COLUMN ${name} ${type}`);
+  }
+  await db.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS bot_group_create_request_once ON bot_conversations(group_request_id) WHERE group_request_id IS NOT NULL",
+  );
+  const groupColumns = await db.prepare("PRAGMA table_info(bot_group_members)").all();
+  if (!groupColumns.some((c) => c.name === "workspace_segment"))
+    await db.exec("ALTER TABLE bot_group_members ADD COLUMN workspace_segment TEXT");
+  const threadColumns = await db.prepare("PRAGMA table_info(bot_threads)").all();
+  for (const name of ["workspace_path", "workspace_identity"])
+    if (!threadColumns.some((c) => c.name === name))
+      await db.exec("ALTER TABLE bot_threads ADD COLUMN " + name + " TEXT");
   const botColumnsBeforeMigration = await db.prepare("PRAGMA table_info(bots)").all();
   if (!botColumnsBeforeMigration.some((column) => column.name === "preferred_skills_json")) {
     await db.exec("ALTER TABLE bots ADD COLUMN preferred_skills_json TEXT NOT NULL DEFAULT '[]'");
   }
   if (!botColumnsBeforeMigration.some((column) => column.name === "preferred_plugins_json")) {
     await db.exec("ALTER TABLE bots ADD COLUMN preferred_plugins_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!botColumnsBeforeMigration.some((column) => column.name === "archived_at")) {
+    await db.exec("ALTER TABLE bots ADD COLUMN archived_at TEXT");
   }
   if (requiresFtsBackfill) {
     await db.exec(`DELETE FROM bot_message_search;
@@ -161,7 +196,7 @@ export async function createBotStore(path: string) {
     service_tier AS serviceTier, runtime_mode AS runtimeMode,
     preferred_skills_json AS preferredSkillsJson,
     preferred_plugins_json AS preferredPluginsJson,
-    created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`;
+    created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt, archived_at AS archivedAt`;
   const messageColumns = `id, conversation_id AS conversationId, seq, sender, bot_id AS botId,
     content, status, request_id AS requestId, reply_to_message_id AS replyToMessageId,
     activity_json AS activityJson, runtime_json AS runtimeJson,
@@ -208,10 +243,12 @@ export async function createBotStore(path: string) {
     return bot && (includeDeleted || !bot.deletedAt) ? bot : undefined;
   }
 
-  async function listBots(): Promise<Bot[]> {
+  async function listBots(includeArchived = false): Promise<Bot[]> {
     const rows = await db
-      .prepare(`SELECT ${botColumns} FROM bots WHERE deleted_at IS NULL ORDER BY created_at, id`)
-      .all();
+      .prepare(
+        `SELECT ${botColumns} FROM bots WHERE deleted_at IS NULL AND (? OR archived_at IS NULL) ORDER BY created_at, id`,
+      )
+      .all(includeArchived ? 1 : 0);
     return rows.map((row) =>
       BotSchema.parse({
         ...row,
@@ -282,6 +319,36 @@ export async function createBotStore(path: string) {
     return getBot(id);
   }
 
+  async function setBotArchived(id: string, archive: boolean): Promise<Bot | undefined> {
+    const changed = await db.transaction(async (tx) => {
+      const current = await tx
+        .prepare("SELECT archived_at FROM bots WHERE id = ? AND deleted_at IS NULL")
+        .get(id);
+      if (!current) return false;
+      if (Boolean(current.archived_at) === archive) return true;
+      if (archive) {
+        await assertWorkflowLightBotUnreferenced(tx, id);
+        const group = await tx
+          .prepare(`SELECT c.id FROM bot_conversations c
+          JOIN bot_group_members m ON m.conversation_id = c.id
+          WHERE c.kind = 'group' AND c.deleted_at IS NULL
+            AND m.bot_id = ? AND m.left_seq IS NULL LIMIT 1`)
+          .get(id);
+        if (group) throw new Error("Remove this BOT from active groups before archiving.");
+        const running = await tx
+          .prepare("SELECT id FROM bot_messages WHERE bot_id = ? AND status = 'running' LIMIT 1")
+          .get(id);
+        if (running) throw new Error("Wait for running BOT work to finish before archiving.");
+      }
+      const now = new Date().toISOString();
+      await tx
+        .prepare("UPDATE bots SET archived_at = ?, updated_at = ? WHERE id = ?")
+        .run(archive ? now : null, now, id);
+      return true;
+    })();
+    return changed ? getBot(id) : undefined;
+  }
+
   async function deleteBot(id: string): Promise<boolean> {
     const bot = await getBot(id);
     if (!bot) return false;
@@ -291,6 +358,7 @@ export async function createBotStore(path: string) {
       .get(id);
     if (defaultGroup) throw new Error("Choose another default BOT before deleting this BOT.");
     await db.transaction(async (tx) => {
+      await assertWorkflowLightBotUnreferenced(tx, id);
       await tx
         .prepare("UPDATE bots SET deleted_at = ?, updated_at = ? WHERE id = ?")
         .run(new Date().toISOString(), new Date().toISOString(), id);
@@ -310,7 +378,7 @@ export async function createBotStore(path: string) {
     const row = await db
       .prepare(`SELECT id, kind, name, workspace_path AS workspacePath,
       direct_bot_id AS botId, default_bot_id AS defaultBotId,
-      preferences_json AS preferencesJson,
+      preferences_json AS preferencesJson, group_template_id AS groupTemplateId, group_template_version AS groupTemplateVersion,group_preflight_digest AS groupPreflightDigest,group_workspace_identity AS groupWorkspaceIdentity,
       created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt
       FROM bot_conversations WHERE id = ?`)
       .get(id);
@@ -324,8 +392,24 @@ export async function createBotStore(path: string) {
           WHERE conversation_id = ? AND left_seq IS NULL ORDER BY position`)
               .all(id)
           ).map((member) => member.bot_id);
+    const workflow = await db
+      .prepare(
+        "SELECT a.id AS attemptId,s.id AS stageId,s.run_id AS runId,a.task_id AS taskId,CASE WHEN a.phase='acknowledged' AND a.executor_kind='agent' AND a.thread_id IS NOT NULL AND a.decision IS NULL AND a.superseded_at IS NULL AND r.state='running' AND ((a.task_id IS NULL AND s.current_attempt_id=a.id) OR (t.current_attempt_id=a.id AND t.state='acknowledged')) AND NOT EXISTS(SELECT 1 FROM workflow_light_events e WHERE e.attempt_id=a.id AND e.type='supplement_reserved' AND NOT EXISTS(SELECT 1 FROM workflow_light_events done WHERE done.attempt_id=a.id AND done.type='supplement_accepted' AND json_extract(done.detail_json,'$.requestId')=json_extract(e.detail_json,'$.requestId'))) THEN a.turn_id ELSE NULL END AS supplementTurnId,CASE WHEN a.phase='waiting_collaboration' AND a.task_id IS NULL AND s.current_attempt_id=a.id AND s.state='waiting_collaboration' AND r.state='waiting_collaboration' AND a.decision IS NULL AND a.superseded_at IS NULL THEN a.turn_id ELSE NULL END AS collaborationTurnId FROM workflow_light_attempts a JOIN workflow_light_stages s ON a.stage_id=s.id JOIN workflow_light_runs r ON r.id=s.run_id LEFT JOIN workflow_light_task_runs t ON t.id=a.task_id AND t.stage_id=s.id WHERE a.conversation_id=? UNION ALL SELECT a.id AS attemptId,s.id AS stageId,s.run_id AS runId,a.task_id AS taskId,NULL AS supplementTurnId,NULL AS collaborationTurnId FROM workflow_light_reviews v JOIN workflow_light_attempts a ON a.id=v.attempt_id JOIN workflow_light_stages s ON a.stage_id=s.id WHERE v.conversation_id=?",
+      )
+      .get(id, id);
     return BotConversationSchema.parse({
       ...row,
+      workflow: workflow ?? undefined,
+      groupTemplate: row.groupTemplateId
+        ? {
+            templateId: row.groupTemplateId,
+            templateVersion: row.groupTemplateVersion,
+            ...(row.groupPreflightDigest ? { preflightDigest: row.groupPreflightDigest } : {}),
+            ...(row.groupWorkspaceIdentity
+              ? { workspaceIdentity: row.groupWorkspaceIdentity }
+              : {}),
+          }
+        : undefined,
       botIds: members,
       preferences: JSON.parse(String(row.preferencesJson ?? "{}")),
     });
@@ -341,44 +425,123 @@ export async function createBotStore(path: string) {
     );
   }
 
-  async function createConversation(input: ConversationInput): Promise<BotConversation> {
+  async function createConversation(
+    input: ConversationInput,
+    reservedId?: string,
+  ): Promise<BotConversation> {
     const botIds = input.kind === "direct" ? [input.botId] : input.botIds;
     if (new Set(botIds).size !== botIds.length) throw new Error("BOT members must be unique.");
-    for (const botId of botIds)
-      if (!(await getBot(botId))) throw new Error(`Unknown BOT ${botId}.`);
+    for (const botId of botIds) {
+      const bot = await getBot(botId);
+      if (!bot || bot.archivedAt)
+        throw new BotArchivedError(`BOT ${botId} is unavailable or archived.`);
+    }
     if (input.kind === "group" && !botIds.includes(input.defaultBotId)) {
       throw new Error("Default BOT must be a group member.");
     }
     const bot = input.kind === "direct" ? (await getBot(input.botId))! : undefined;
     const now = new Date().toISOString();
-    const id = randomUUID();
-    await db.transaction(async (tx) => {
-      await tx
-        .prepare(`INSERT INTO bot_conversations
-        (id, kind, name, workspace_path, direct_bot_id, default_bot_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(
-          id,
-          input.kind,
-          bot?.name ?? (input.kind === "group" ? input.name : "BOT"),
-          input.workspacePath,
-          input.kind === "direct" ? input.botId : null,
-          input.kind === "group" ? input.defaultBotId : null,
-          now,
-          now,
-        );
-      if (input.kind === "group") {
-        for (const [position, botId] of botIds.entries()) {
-          await tx
-            .prepare(`INSERT INTO bot_group_members (conversation_id, bot_id, position)
-            VALUES (?, ?, ?)`)
-            .run(id, botId, position);
-        }
-      }
-    })();
+    const id = reservedId ?? randomUUID();
+    await db.transaction(async (tx) => insertConversation(tx, input, id, now, bot?.name))();
     return (await getConversation(id))!;
   }
 
+  async function insertConversation(
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    input: ConversationInput,
+    id: string,
+    now: string,
+    botName?: string,
+  ) {
+    const botIds = input.kind === "direct" ? [input.botId] : input.botIds;
+    for (const botId of botIds) {
+      if (
+        !(await tx
+          .prepare(
+            "SELECT id FROM bots WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL",
+          )
+          .get(botId))
+      )
+        throw new BotArchivedError(`BOT ${botId} is unavailable or archived.`);
+    }
+    await tx
+      .prepare(`INSERT INTO bot_conversations
+        (id, kind, name, workspace_path, direct_bot_id, default_bot_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        id,
+        input.kind,
+        input.kind === "group" ? input.name : (botName ?? "BOT"),
+        input.workspacePath,
+        input.kind === "direct" ? input.botId : null,
+        input.kind === "group" ? input.defaultBotId : null,
+        now,
+        now,
+      );
+    if (input.kind === "group") {
+      for (const [position, botId] of botIds.entries()) {
+        await tx
+          .prepare(`INSERT INTO bot_group_members (conversation_id, bot_id, position)
+            VALUES (?, ?, ?)`)
+          .run(id, botId, position);
+      }
+    }
+  }
+  async function createGroupFromTemplate(input: WorkflowLightRunCreate) {
+    if (Object.keys(input.roleBindings ?? {}).length)
+      throw new WorkflowLightConflict("Group uses its selected member configuration.");
+    const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+    const id = await db.transaction(async (tx) => {
+      const prior = await tx
+        .prepare(
+          "SELECT id,group_request_digest,deleted_at FROM bot_conversations WHERE group_request_id=?",
+        )
+        .get(input.requestId);
+      if (prior) {
+        if (prior.group_request_digest !== hash || prior.deleted_at)
+          throw new WorkflowLightConflict(
+            "Group creation request conflicts with existing history.",
+          );
+        return String(prior.id);
+      }
+      await workflow.verifyPreflight(tx, input, "group");
+      const cfg = await workflow.getGroupVersion(tx, input.templateId, input.templateVersion);
+      const id = randomUUID();
+      await insertConversation(
+        tx,
+        { kind: "group", name: input.name, workspacePath: input.workspacePath, ...cfg },
+        id,
+        new Date().toISOString(),
+      );
+      await tx
+        .prepare(
+          "UPDATE bot_conversations SET group_template_id=?,group_template_version=?,group_request_id=?,group_request_digest=?,group_workspace_identity=?,group_preflight_digest=? WHERE id=?",
+        )
+        .run(
+          input.templateId,
+          input.templateVersion,
+          input.requestId,
+          hash,
+          await workflowWorkspaceIdentity(input.workspacePath),
+          input.preflightDigest ?? null,
+          id,
+        );
+      return id;
+    })();
+    return (await getConversation(id))!;
+  }
+  async function verifyGroupWorkspace(id: string) {
+    const row = await db
+      .prepare(
+        "SELECT workspace_path,group_workspace_identity FROM bot_conversations WHERE id=? AND group_template_id IS NOT NULL",
+      )
+      .get(id);
+    if (row?.group_workspace_identity)
+      await verifyWorkflowWorkspace(
+        String(row.workspace_path),
+        String(row.group_workspace_identity),
+      );
+  }
   async function updateConversation(
     id: string,
     patch: {
@@ -391,15 +554,36 @@ export async function createBotStore(path: string) {
     const current = await getConversation(id);
     if (!current) return undefined;
     if (current.kind === "direct") throw new Error("Direct conversations cannot be edited.");
+    if (
+      current.groupTemplate &&
+      patch.workspacePath !== undefined &&
+      patch.workspacePath !== current.workspacePath
+    )
+      throw new WorkflowLightConflict(
+        "Workflow Group workspace is fixed. Create a new instance for a different workspace.",
+      );
     const botIds = patch.botIds ?? current.botIds;
     if (new Set(botIds).size !== botIds.length) throw new Error("BOT members must be unique.");
-    for (const botId of botIds)
-      if (!(await getBot(botId))) throw new Error(`Unknown BOT ${botId}.`);
+    for (const botId of botIds) {
+      const bot = await getBot(botId);
+      if (!bot || bot.archivedAt)
+        throw new BotArchivedError(`BOT ${botId} is unavailable or archived.`);
+    }
     const defaultBotId = patch.defaultBotId ?? current.defaultBotId;
     if (!defaultBotId || !botIds.includes(defaultBotId))
       throw new Error("Default BOT must be a group member.");
     const lastSeq = await lastSequence(id);
     await db.transaction(async (tx) => {
+      for (const botId of botIds) {
+        if (
+          !(await tx
+            .prepare(
+              "SELECT id FROM bots WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL",
+            )
+            .get(botId))
+        )
+          throw new BotArchivedError(`BOT ${botId} is unavailable or archived.`);
+      }
       await tx
         .prepare(`UPDATE bot_conversations SET name = ?, workspace_path = ?,
         default_bot_id = ?, updated_at = ? WHERE id = ?`)
@@ -543,6 +727,16 @@ export async function createBotStore(path: string) {
         WHERE conversation_id = ? AND sender = 'user' AND request_id = ?`)
         .get(input.conversationId, input.requestId);
       if (existing) return { userId: String(existing.id), created: false };
+      for (const botId of input.botIds) {
+        if (
+          !(await tx
+            .prepare(
+              "SELECT id FROM bots WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL",
+            )
+            .get(botId))
+        )
+          throw new BotArchivedError(`BOT ${botId} is unavailable or archived.`);
+      }
       const total = 1 + input.botIds.length;
       const latest = await tx
         .prepare(`UPDATE bot_conversations
@@ -728,18 +922,78 @@ export async function createBotStore(path: string) {
     return Boolean(row);
   }
 
+  async function listSessionBindings() {
+    const rows = await db
+      .prepare(`
+      WITH bindings AS (
+        SELECT c.id conversation_id,c.direct_bot_id bot_id,t.thread_id,c.kind,c.name,c.workspace_path,c.created_at,c.updated_at,t.workspace_path AS session_workspace_path
+          FROM bot_conversations c LEFT JOIN bot_threads t ON t.conversation_id=c.id AND t.bot_id=c.direct_bot_id
+          WHERE c.kind='direct' AND c.deleted_at IS NULL
+        UNION ALL
+        SELECT c.id,t.bot_id,t.thread_id,c.kind,c.name,c.workspace_path,c.created_at,c.updated_at,t.workspace_path AS session_workspace_path
+          FROM bot_conversations c JOIN bot_threads t ON t.conversation_id=c.id
+          WHERE c.kind='group' AND c.deleted_at IS NULL
+      )
+      SELECT x.conversation_id AS conversationId,x.bot_id AS botId,b.name AS botName,x.thread_id AS threadId,x.kind,
+        CASE WHEN x.kind='group' OR a.id IS NOT NULL THEN 'workflow' ELSE 'bot' END AS origin,
+        CASE WHEN x.kind='group' THEN x.conversation_id ELSE r.id END AS ownerId,
+        CASE WHEN x.kind='group' THEN x.name ELSE r.name END AS ownerName,
+        CASE WHEN review.id IS NOT NULL THEN json_extract(s.definition_json,'$.name')||' · Reviewer' ELSE json_extract(s.definition_json,'$.name') END AS stageName,
+        task.task_key AS taskKey,json_extract(task.definition_json,'$.name') AS taskName,
+        CASE
+          WHEN a.superseded_at IS NOT NULL THEN 'superseded'
+          WHEN review.id IS NOT NULL AND review.decision='pass' THEN 'review_passed'
+          WHEN review.id IS NOT NULL AND review.decision='fail' THEN 'review_failed'
+          WHEN review.id IS NOT NULL THEN NULL
+          WHEN a.decision='approve' THEN 'approved'
+          WHEN a.decision='reject' THEN 'rejected'
+          ELSE NULL END AS gateDecision,
+        COALESCE(x.session_workspace_path,x.workspace_path) AS workspacePath,
+        CASE WHEN x.kind='group' THEN x.workspace_path WHEN a.id IS NOT NULL THEN r.workspace_path ELSE x.workspace_path END AS projectPath,
+        x.created_at AS createdAt,x.updated_at AS updatedAt,
+        CASE WHEN EXISTS(SELECT 1 FROM bot_messages m WHERE m.conversation_id=x.conversation_id AND m.bot_id=x.bot_id AND m.status='running') THEN 'running' ELSE 'idle' END AS state,
+        (SELECT substr(m.content,1,300) FROM bot_messages m WHERE m.conversation_id=x.conversation_id AND (m.bot_id=x.bot_id OR (x.kind='direct' AND m.sender='user')) AND m.sender IN ('user','bot') ORDER BY m.seq DESC LIMIT 1) AS preview
+      FROM bindings x JOIN bots b ON b.id=x.bot_id
+      LEFT JOIN workflow_light_reviews review ON review.conversation_id=x.conversation_id
+      LEFT JOIN workflow_light_attempts a ON a.conversation_id=x.conversation_id OR a.id=review.attempt_id
+      LEFT JOIN workflow_light_stages s ON s.id=a.stage_id LEFT JOIN workflow_light_runs r ON r.id=s.run_id
+      LEFT JOIN workflow_light_task_runs task ON task.id=a.task_id
+      ORDER BY x.updated_at DESC,x.conversation_id,x.bot_id
+    `)
+      .all();
+    return BotSessionBindingSchema.array().parse(rows);
+  }
   async function listThreadIds() {
     const rows = await db.prepare("SELECT thread_id FROM bot_threads").all();
     return new Set(rows.map((row) => String(row.thread_id)));
   }
 
+  async function groupMemberWorkspaceSegment(conversationId: string, botId: string, name: string) {
+    const segment = (name.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 40) || "BOT") + "--" + botId;
+    const row = await db
+      .prepare(
+        "UPDATE bot_group_members SET workspace_segment=COALESCE(workspace_segment,?) WHERE conversation_id=? AND bot_id=? AND left_seq IS NULL RETURNING workspace_segment",
+      )
+      .get(segment, conversationId, botId);
+    if (!row) throw new WorkflowLightConflict("Group member workspace owner is unavailable.");
+    return String(row.workspace_segment);
+  }
   async function getThread(conversationId: string, botId: string) {
     const row = await db
-      .prepare(`SELECT thread_id AS threadId, last_seen_seq AS lastSeenSeq
+      .prepare(`SELECT thread_id AS threadId, last_seen_seq AS lastSeenSeq,workspace_path AS workspacePath,workspace_identity AS workspaceIdentity
       FROM bot_threads WHERE conversation_id = ? AND bot_id = ?`)
       .get(conversationId, botId);
     return row
-      ? { threadId: String(row.threadId), lastSeenSeq: Number(row.lastSeenSeq) }
+      ? {
+          threadId: String(row.threadId),
+          lastSeenSeq: Number(row.lastSeenSeq),
+          ...(row.workspacePath && row.workspaceIdentity
+            ? {
+                workspacePath: String(row.workspacePath),
+                workspaceIdentity: String(row.workspaceIdentity),
+              }
+            : {}),
+        }
       : undefined;
   }
 
@@ -765,12 +1019,20 @@ export async function createBotStore(path: string) {
     botId: string,
     threadId: string,
     lastSeenSeq: number,
+    workspace?: { workspacePath: string; workspaceIdentity: string },
   ) {
     await db
-      .prepare(`INSERT INTO bot_threads (conversation_id, bot_id, thread_id, last_seen_seq)
-      VALUES (?, ?, ?, ?) ON CONFLICT(conversation_id, bot_id)
-      DO UPDATE SET thread_id = excluded.thread_id, last_seen_seq = excluded.last_seen_seq`)
-      .run(conversationId, botId, threadId, lastSeenSeq);
+      .prepare(`INSERT INTO bot_threads (conversation_id, bot_id, thread_id, last_seen_seq,workspace_path,workspace_identity)
+      VALUES (?, ?, ?, ?,?,?) ON CONFLICT(conversation_id, bot_id)
+      DO UPDATE SET workspace_path=COALESCE(excluded.workspace_path,CASE WHEN bot_threads.thread_id=excluded.thread_id THEN bot_threads.workspace_path ELSE NULL END),workspace_identity=COALESCE(excluded.workspace_identity,CASE WHEN bot_threads.thread_id=excluded.thread_id THEN bot_threads.workspace_identity ELSE NULL END),thread_id = excluded.thread_id, last_seen_seq = excluded.last_seen_seq`)
+      .run(
+        conversationId,
+        botId,
+        threadId,
+        lastSeenSeq,
+        workspace?.workspacePath ?? null,
+        workspace?.workspaceIdentity ?? null,
+      );
   }
 
   async function listMemories(botId: string): Promise<BotMemory[]> {
@@ -819,15 +1081,20 @@ export async function createBotStore(path: string) {
     return Number(result.rowsAffected) > 0;
   }
 
+  const workflow = await createWorkflowLightStore(db);
   return {
+    workflow,
     appendMessage,
     appendUserWithReplies,
     canSeeMessage,
     completeMessage,
     createBot,
     createConversation,
+    createGroupFromTemplate,
+    verifyGroupWorkspace,
     createMemory,
     deleteBot,
+    setBotArchived,
     deleteConversation,
     deleteMemory,
     getBot,
@@ -837,12 +1104,14 @@ export async function createBotStore(path: string) {
     getMessageByRequestId,
     getLatestThreadRuntime,
     getThread,
+    groupMemberWorkspaceSegment,
     lastSequence,
     listBots,
     listConversations,
     listMemories,
     listMessages,
     listThreadIds,
+    listSessionBindings,
     listMessagesAfter,
     listReplies,
     readHistory,

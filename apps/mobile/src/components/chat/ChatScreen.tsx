@@ -51,7 +51,7 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
-import PagerView from "react-native-pager-view";
+import PagerView, { type ChatPagerHandle } from "./ChatPager";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
@@ -611,7 +611,7 @@ export function ChatScreen({ embedded = false, initialPairingUrl }: ChatScreenPr
       setConnection("offline", errorMessage(caught));
     },
   });
-  const pagerRef = useRef<PagerView>(null);
+  const pagerRef = useRef<ChatPagerHandle>(null);
   const isAttachingImagesRef = useRef(false);
   const isHandlingScanRef = useRef(false);
   const isModernScannerOpenRef = useRef(false);

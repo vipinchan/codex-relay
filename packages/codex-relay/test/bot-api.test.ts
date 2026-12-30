@@ -20,6 +20,236 @@ const defaultModels = [
 ];
 
 describe("bot conversations", () => {
+  it("archives a BOT without deleting its independent sessions, rejects new work, and restores the same role", async () => {
+    const app = createApp({ appServer: null, workspacePath: "/tmp" });
+    const post = (path: string, body: unknown = {}) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const bot = (
+      await (
+        await post("/v1/bots", { name: "Archive me", color: "#123456", instructions: "" })
+      ).json()
+    ).bot;
+    const chat = (
+      await (
+        await post("/v1/bot-conversations", {
+          kind: "direct",
+          botId: bot.id,
+          workspacePath: "/tmp",
+        })
+      ).json()
+    ).conversation;
+    const archive = await post(`/v1/bots/${bot.id}/archive`);
+    expect(archive.status).toBe(200);
+    const archived = (await archive.json()).bot;
+    expect(archived.id).toBe(bot.id);
+    expect(archived.archivedAt).toBeTruthy();
+    const definition = await (await app.request(`/v1/bots/${bot.id}/definition`)).json();
+    const patch = await app.request(`/v1/bots/${bot.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Do not edit", expectedRevision: definition.revision }),
+    });
+    expect(patch.status).toBe(409);
+
+    expect((await (await app.request("/v1/bots")).json()).bots).toHaveLength(0);
+    expect((await (await app.request("/v1/bots?includeArchived=true")).json()).bots).toMatchObject([
+      { id: bot.id, archivedAt: archived.archivedAt },
+    ]);
+    expect(
+      (await (await app.request(`/v1/bot-conversations/${chat.id}`)).json()).conversation.id,
+    ).toBe(chat.id);
+    expect(
+      (
+        await post("/v1/bot-conversations", {
+          kind: "direct",
+          botId: bot.id,
+          workspacePath: "/tmp",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await post(`/v1/bot-conversations/${chat.id}/messages`, {
+          requestId: "blocked",
+          text: "do not run",
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await (await app.request(`/v1/bot-conversations/${chat.id}/messages`)).json()).messages,
+    ).toHaveLength(0);
+    const restored = await post(`/v1/bots/${bot.id}/restore`);
+    expect(restored.status).toBe(200);
+    expect((await restored.json()).bot).toMatchObject({ id: bot.id, archivedAt: null });
+    expect(
+      (
+        await post("/v1/bot-conversations", {
+          kind: "direct",
+          botId: bot.id,
+          workspacePath: "/tmp",
+        })
+      ).status,
+    ).toBe(201);
+  });
+
+  it("refuses to archive any active group member without changing group history or membership", async () => {
+    const app = createApp({ appServer: null, workspacePath: "/tmp" });
+    const post = (path: string, body: unknown = {}) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const a = (
+      await (await post("/v1/bots", { name: "A", color: "#123456", instructions: "" })).json()
+    ).bot;
+    const b = (
+      await (await post("/v1/bots", { name: "B", color: "#123456", instructions: "" })).json()
+    ).bot;
+    const group = (
+      await (
+        await post("/v1/bot-conversations", {
+          kind: "group",
+          name: "G",
+          workspacePath: "/tmp",
+          botIds: [a.id, b.id],
+          defaultBotId: a.id,
+        })
+      ).json()
+    ).conversation;
+    const response = await post(`/v1/bots/${b.id}/archive`);
+    expect(response.status).toBe(409);
+    expect(
+      (await (await app.request(`/v1/bot-conversations/${group.id}`)).json()).conversation.botIds,
+    ).toEqual([a.id, b.id]);
+    expect((await (await app.request("/v1/bots")).json()).bots).toHaveLength(2);
+  });
+
+  it("keeps direct conversations on separate Codex threads and resumes each thread", async () => {
+    const calls: Array<{ threadId: string; cwd: string }> = [];
+    const turns = new Map<string, AppServerTurn>();
+    let nextThread = 0;
+    const appServer = {
+      async listModels() {
+        return defaultModels;
+      },
+      async startThread() {
+        return { id: `direct-thread-${++nextThread}` };
+      },
+      async resumeThread() {
+        return {};
+      },
+      async startTurn(input: { threadId: string; cwd: string }) {
+        calls.push(input);
+        const turn = {
+          id: `turn-${calls.length}`,
+          status: { type: "completed" },
+          items: [{ id: `reply-${calls.length}`, type: "agentMessage", text: "done" }],
+          startedAt: null,
+          completedAt: null,
+        } as AppServerTurn;
+        turns.set(input.threadId, turn);
+        return turn;
+      },
+      async readThread(threadId: string) {
+        return { turns: [turns.get(threadId)] };
+      },
+    } as unknown as CodexAppServerClient;
+    const app = createApp({ appServer });
+    const post = async (path: string, body: unknown) => {
+      const response = await app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBeLessThan(300);
+      return response.json();
+    };
+    const bot = (await post("/v1/bots", { name: "A", color: "#123456", instructions: "" })).bot;
+    const first = (
+      await post("/v1/bot-conversations", { kind: "direct", botId: bot.id, workspacePath: "/tmp" })
+    ).conversation;
+    const second = (
+      await post("/v1/bot-conversations", { kind: "direct", botId: bot.id, workspacePath: "/tmp" })
+    ).conversation;
+    expect(first.id).not.toBe(second.id);
+    for (const [index, conversation] of [first, second, first].entries()) {
+      await post(`/v1/bot-conversations/${conversation.id}/messages`, {
+        requestId: `direct-${index}`,
+        text: `message ${index}`,
+      });
+      await waitFor(async () => {
+        const response = await app.request(`/v1/bot-conversations/${conversation.id}/messages`);
+        const { messages } = await response.json();
+        return (
+          messages.filter(
+            (message: { sender: string; status: string }) =>
+              message.sender === "bot" && message.status === "completed",
+          ).length === (index === 2 ? 2 : 1)
+        );
+      });
+    }
+    expect(calls.map((call) => call.threadId)).toEqual([
+      "direct-thread-1",
+      "direct-thread-2",
+      "direct-thread-1",
+    ]);
+    expect(calls.map((call) => call.cwd)).toEqual(Array(3).fill(await realpath("/tmp")));
+  });
+
+  it("uses an optional direct workspace and preserves the legacy default", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "relay-bot-direct-workspace-"));
+    const selected = await mkdtemp(join(tmpdir(), "relay-bot-selected-workspace-"));
+    try {
+      const app = createApp({ appServer: null, workspacePath: directory });
+      const post = (path: string, body: unknown) =>
+        app.request(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const bot = (
+        await (await post("/v1/bots", { name: "A", color: "#123456", instructions: "" })).json()
+      ).bot;
+      const legacy = await post("/v1/bot-conversations", { kind: "direct", botId: bot.id });
+      expect(legacy.status).toBe(201);
+      expect((await legacy.json()).conversation.workspacePath).toBe(await realpath(directory));
+
+      const explicit = await post("/v1/bot-conversations", {
+        kind: "direct",
+        botId: bot.id,
+        workspacePath: `  ${selected}  `,
+      });
+      expect(explicit.status).toBe(201);
+      const conversation = (await explicit.json()).conversation;
+      expect(conversation.workspacePath).toBe(await realpath(selected));
+      expect(
+        (await (await app.request(`/v1/bot-conversations/${conversation.id}`)).json()).conversation
+          .workspacePath,
+      ).toBe(await realpath(selected));
+
+      for (const workspacePath of [" ", join(directory, "missing"), join(directory, "file")]) {
+        if (workspacePath.endsWith("file")) await writeFile(workspacePath, "file");
+        const response = await post("/v1/bot-conversations", {
+          kind: "direct",
+          botId: bot.id,
+          workspacePath,
+        });
+        expect(response.status).toBe(400);
+      }
+      expect(
+        (await (await app.request("/v1/bot-conversations")).json()).conversations,
+      ).toHaveLength(2);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+      await rm(selected, { recursive: true, force: true });
+    }
+  });
+
   it.each(["direct", "group"] as const)(
     "returns completed %s bot markdown images as attachments",
     async (kind) => {

@@ -4,14 +4,15 @@ import "expo-dev-client";
 import "react-native-gesture-handler";
 
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { HotUpdater } from "@hot-updater/react-native";
+import { HotUpdater } from "@/lib/hot-updater-adapter";
+import { applyPlatformAppearance } from "@/lib/platform-appearance";
 import { PortalHost } from "@rn-primitives/portal";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import * as Notifications from "expo-notifications";
-import { router, Stack, usePathname } from "expo-router";
+import { router, Stack, usePathname, type Href } from "expo-router";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -44,6 +45,7 @@ import { addHotUpdaterLog, formatHotUpdaterProgress } from "@/lib/hot-updater-lo
 import {
   configurePushNotificationPresentation,
   notificationResponseThreadId,
+  notificationResponseWorkflowRunId,
   supportsPushNotifications,
 } from "@/lib/push-notifications";
 import {
@@ -179,7 +181,7 @@ function TabLayout() {
   const activeComputer = getActiveComputer();
   const previousPairing = useRef(activeComputer?.credentialId);
   useEffect(() => {
-    Appearance.setColorScheme(themeMode === "system" ? "unspecified" : themeMode);
+    applyPlatformAppearance(Appearance, themeMode);
     Uniwind.setTheme(themeMode);
     UnistylesRuntime.setTheme(themeScheme);
   }, [themeMode, themeScheme]);
@@ -225,6 +227,16 @@ function TabLayout() {
     const openNotificationThread = (response: Notifications.NotificationResponse) => {
       if (!canRouteLegacyNotification() || !getActiveComputer()) {
         router.replace("/");
+        Notifications.clearLastNotificationResponse();
+        return;
+      }
+      const workflowRunId = notificationResponseWorkflowRunId(response);
+      if (workflowRunId) {
+        if (response.notification.request.content.data?.workflowState === "waiting_review") {
+          router.replace(`/workflow-review?runId=${encodeURIComponent(workflowRunId)}` as Href);
+        } else {
+          router.replace({ pathname: "/workflow-run/[id]", params: { id: workflowRunId } });
+        }
         Notifications.clearLastNotificationResponse();
         return;
       }
@@ -307,6 +319,10 @@ function TabLayout() {
                 />
                 <Stack.Screen name="bot/[botId]" options={{ animation: "slide_from_right" }} />
                 <Stack.Screen name="bot/new" options={{ animation: "slide_from_right" }} />
+                <Stack.Screen
+                  name="bot/[botId]/new-chat"
+                  options={{ animation: "slide_from_right" }}
+                />
                 <Stack.Screen name="bot/[botId]/edit" options={{ animation: "slide_from_right" }} />
                 <Stack.Screen
                   name="bot/[botId]/definition"
@@ -320,6 +336,25 @@ function TabLayout() {
                   name="bot/[botId]/history"
                   options={{ animation: "slide_from_right" }}
                 />
+                <Stack.Screen
+                  name="workflow-template/new"
+                  options={{ animation: "slide_from_right" }}
+                />
+                <Stack.Screen
+                  name="workflow-template/[id]"
+                  options={{ animation: "slide_from_right" }}
+                />
+                <Stack.Screen
+                  name="workflow-group/new"
+                  options={{ animation: "slide_from_right" }}
+                />
+                <Stack.Screen name="workflow-run/new" options={{ animation: "slide_from_right" }} />
+                <Stack.Screen
+                  name="workflow-run/[id]"
+                  options={{ animation: "slide_from_right" }}
+                />
+                <Stack.Screen name="workflow-review" options={{ animation: "slide_from_right" }} />
+                <Stack.Screen name="workflow-artifact" options={{ animation: "slide_from_right" }} />
                 <Stack.Screen name="pair" />
                 <Stack.Screen
                   name="image-viewer"

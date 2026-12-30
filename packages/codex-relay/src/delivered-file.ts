@@ -115,7 +115,14 @@ async function openFile(input: Pick<DeliveredFileInput, "workspace" | "staging" 
 export async function deliveredFileMetadata(
   input: DeliveredFileInput,
 ): Promise<DeliveredFileMetadata> {
-  const { handle, fileStat, path } = await openDeliveredFile(input);
+  return metadataForOpened(await openDeliveredFile(input));
+}
+
+async function metadataForOpened({
+  handle,
+  fileStat,
+  path,
+}: Awaited<ReturnType<typeof openFile>>): Promise<DeliveredFileMetadata> {
   try {
     const hash = createHash("sha256");
     const buffer = Buffer.alloc(messageFileChunkSize);
@@ -141,6 +148,18 @@ export async function deliveredFileMetadata(
   } finally {
     await handle.close();
   }
+}
+
+export async function registeredArtifactMetadata(
+  input: Pick<DeliveredFileInput, "workspace" | "staging" | "path">,
+  artifact: { path: string; size: number; sha256: string; snapshotPath: string },
+): Promise<DeliveredFileMetadata> {
+  if ((await realpath(resolve(input.workspace, input.path))) !== artifact.snapshotPath)
+    throw Error("Artifact registry path mismatch.");
+  const metadata = await metadataForOpened(await openFile(input));
+  if (metadata.size !== artifact.size || metadata.sha256 !== artifact.sha256)
+    throw Error("Artifact snapshot changed.");
+  return { ...metadata, name: basename(artifact.path) };
 }
 
 export async function readDeliveredFileChunk(

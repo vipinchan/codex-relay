@@ -7,6 +7,7 @@ type Action = { accessibilityLabel?: string; onPress: () => void; children: Reac
 
 const ui = vi.hoisted(() => ({
   state: [] as unknown[],
+  desktop: false,
   cursor: 0,
   actions: {} as Record<string, () => void>,
   input: undefined as Input | undefined,
@@ -70,6 +71,12 @@ vi.mock("@tanstack/react-query", () => ({
           : undefined,
   }),
 }));
+vi.mock("@/components/chat/desktop-navigation-context", () => ({
+  useDesktopNavigation: () => ui.desktop ? { activeTab: "bots", onSelectTab: vi.fn() } : undefined,
+}));
+vi.mock("@/components/chat/DesktopNavigationRail", () => ({
+  DesktopNavigationRail: () => <span>Desktop navigation</span>,
+}));
 vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () => ({}) }));
 vi.mock("@/lib/codex-relay-api", () => ({
   getCodexRelayCacheIdentity: () => "test",
@@ -77,8 +84,10 @@ vi.mock("@/lib/codex-relay-api", () => ({
   createBotConversation: () => undefined,
   listBotConversations: () => undefined,
   listBots: () => undefined,
+  listBotsIncludingArchived: () => undefined,
   listThreads: () => undefined,
 }));
+vi.mock("@/lib/app-locale", () => ({ appLocale: "en-US", isChineseAppLocale: false }));
 vi.mock("@/lib/haptics", () => ({ hapticSelection: () => undefined }));
 vi.mock("@/components/ui/bottom-sheet", () => ({
   AppBottomSheet: () => null,
@@ -113,39 +122,58 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("opens search on demand, retains the filter after selecting a result, and clears on close", () => {
   vi.stubGlobal("React", React);
-  expect(renderHome()).toContain("其他组");
+  expect(renderHome()).not.toContain("其他组");
   expect(ui.input).toBeUndefined();
-  expect(ui.actions["Create a BOT or group"]).toBeTypeOf("function");
+  expect(ui.actions["Create a BOT"]).toBeTypeOf("function");
 
-  ui.actions["Search BOTs and groups"]();
+  ui.actions["Search BOTs"]();
   renderHome();
   expect(ui.input?.autoFocus).toBe(true);
   ui.input!.onChangeText("MUSE");
   const results = renderHome();
   expect(results).toContain("Muse");
-  expect(results).toContain("编辑组");
+  expect(results).not.toContain("编辑组");
   expect(results).not.toContain("其他组");
 
-  ui.actions["编辑组"]();
-  expect(ui.dismiss).toHaveBeenCalledTimes(1);
-  expect(ui.push).toHaveBeenCalledWith({
-    pathname: "/bot-chat/[conversationId]",
-    params: { conversationId: "editors" },
-  });
-  expect(renderHome()).not.toContain("其他组");
+  expect(ui.actions["编辑组"]).toBeUndefined();
   expect(ui.input?.value).toBe("MUSE");
 
   ui.actions["Clear search"]();
-  expect(renderHome()).toContain("其他组");
+  expect(renderHome()).not.toContain("其他组");
   expect(ui.input?.value).toBe("");
   ui.input!.onChangeText("no match");
   renderHome();
   ui.actions["Close search"]();
-  expect(ui.dismiss).toHaveBeenCalledTimes(2);
-  expect(renderHome()).toContain("其他组");
+  expect(ui.dismiss).toHaveBeenCalledTimes(1);
+  expect(renderHome()).not.toContain("其他组");
   expect(ui.input).toBeUndefined();
 
-  ui.actions["Search BOTs and groups"]();
+  ui.actions["Search BOTs"]();
   renderHome();
   expect(ui.input?.value).toBe("");
+  ui.actions.Muse();
+  expect(ui.push).toHaveBeenCalledWith({ pathname: "/bot/[botId]", params: { botId: "muse" } });
+});
+
+it("uses one BOT identity in desktop sidebar and cards, with a shared search and separate create entry", () => {
+  vi.stubGlobal("React", React);
+  ui.state = [];
+  ui.desktop = true;
+  try {
+    const markup = renderHome();
+    expect(markup).toContain("BOT management");
+    expect(markup).toContain("Desktop navigation");
+    expect(ui.actions["Open BOT Muse"]).toBeTypeOf("function");
+    expect(ui.actions["BOT details Muse"]).toBeTypeOf("function");
+    ui.actions["Open BOT Muse"]();
+    ui.actions["BOT details Muse"]();
+    expect(ui.push).toHaveBeenLastCalledWith({ pathname: "/bot/[botId]", params: { botId: "muse" } });
+    expect(ui.actions["Create a BOT"]).toBeTypeOf("function");
+    ui.actions["Search BOTs"]();
+    renderHome();
+    ui.input!.onChangeText("no match");
+    expect(renderHome()).not.toContain("Muse");
+    ui.actions["Close search"]();
+    expect(renderHome()).toContain("Muse");
+  } finally { ui.desktop = false; ui.state = []; }
 });

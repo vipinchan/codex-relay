@@ -1,69 +1,41 @@
 import { useComputerOperations } from "@/hooks/use-computer-operations";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  View,
-  type TextInput,
-} from "react-native";
+import { useCallback, useState } from "react";
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 
-import {
-  AppBottomSheet,
-  AppBottomSheetTextInput,
-  SheetActionRow,
-  SheetSelectedDot,
-} from "@/components/ui/bottom-sheet";
+import { DesktopNavigationRail } from "@/components/chat/DesktopNavigationRail";
+import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
+import { appLocale } from "@/lib/app-locale";
 import { Icon } from "@/components/ui/icon";
 import { SearchableListHeader } from "@/components/ui/searchable-list-header";
 import { Text } from "@/components/ui/text";
 import { Fonts } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import {
-  createBotConversation as rawCreateBotConversation,
   getCodexRelayCacheIdentity,
   hasCodexRelaySession,
-  listBotConversations as rawListBotConversations,
-  listBots as rawListBots,
-  listThreads as rawListThreads,
+  listBotsIncludingArchived as rawListBots,
 } from "@/lib/codex-relay-api";
 
-import { botHomeSummary, resolveDirectBotConversation } from "./bot-home";
-import { BotAvatar, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
+import { botHomeSummary } from "./bot-home";
+import { BotAvatar, BotRow, botError, botText } from "./bot-ui";
 
 export function BotsHome() {
-  const { createBotConversation, listBotConversations, listBots, listThreads } =
-    useComputerOperations({
-      createBotConversation: rawCreateBotConversation,
-      listBotConversations: rawListBotConversations,
-      listBots: rawListBots,
-      listThreads: rawListThreads,
-    });
+  const { listBots } = useComputerOperations({
+    listBots: rawListBots,
+  });
 
   const theme = useTheme();
-  const queryClient = useQueryClient();
+  const desktop = useDesktopNavigation();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [serverUrl, setServerUrl] = useState(getCodexRelayCacheIdentity());
   const [paired, setPaired] = useState(hasCodexRelaySession());
   const [focused, setFocused] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [sheet, setSheet] = useState<{ mode: "create" | "group"; visible: boolean }>({
-    mode: "create",
-    visible: false,
-  });
-  const [groupName, setGroupName] = useState("");
-  const [workspacePath, setWorkspacePath] = useState("");
-  const [memberIds, setMemberIds] = useState<string[]>([]);
-  const [defaultBotId, setDefaultBotId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [openingBotId, setOpeningBotId] = useState<string>();
-  const openingRequest = useRef<{ active: boolean } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -71,46 +43,25 @@ export function BotsHome() {
       setServerUrl(getCodexRelayCacheIdentity());
       setFocused(true);
       return () => {
-        if (openingRequest.current) openingRequest.current.active = false;
         setFocused(false);
       };
     }, []),
   );
   const botsQuery = useQuery({
-    queryKey: ["bots", serverUrl],
+    queryKey: ["bots", serverUrl, "including-archived"],
     queryFn: listBots,
     enabled: paired,
     refetchInterval: focused ? 2_000 : false,
   });
-  const conversationsQuery = useQuery({
-    queryKey: ["bot-conversations", serverUrl],
-    queryFn: listBotConversations,
-    enabled: paired,
-  });
-  const threadsQuery = useQuery({
-    queryKey: ["bot-workspaces", serverUrl],
-    queryFn: () => listThreads(),
-    enabled: paired,
-  });
-  const bots = botsQuery.data ?? [];
-  const groups = conversationsQuery.data?.filter((item) => item.kind === "group") ?? [];
-  const workspaces = [
-    ...new Set(
-      (threadsQuery.data?.threads ?? [])
-        .map((thread) => thread.cwd)
-        .filter((cwd): cwd is string => !!cwd),
-    ),
-  ].slice(0, 8);
+  const allBots = botsQuery.data ?? [];
+  const bots = allBots.filter((bot) => !bot.archivedAt);
   const term = search.trim().toLocaleLowerCase();
   const visibleBots = bots.filter((bot) =>
     `${bot.name} ${bot.instructions}`.toLocaleLowerCase().includes(term),
   );
-  const visibleGroups = groups.filter((group) =>
-    `${group.name} ${group.botIds.map((id) => bots.find((bot) => bot.id === id)?.name).join(" ")}`
-      .toLocaleLowerCase()
-      .includes(term),
+  const archivedBots = allBots.filter(
+    (bot) => bot.archivedAt && `${bot.name} ${bot.instructions}`.toLocaleLowerCase().includes(term),
   );
-
   function toggleSearch() {
     setSearchOpen((open) => !open);
     if (searchOpen) {
@@ -119,85 +70,121 @@ export function BotsHome() {
     }
   }
 
-  async function openDirectChat(botId: string) {
-    if (!focused || openingRequest.current || serverUrl !== getCodexRelayCacheIdentity()) return;
-    const request = { active: true };
-    openingRequest.current = request;
-    setOpeningBotId(botId);
+  const openBot = (botId: string) => {
     Keyboard.dismiss();
-    const isCurrent = () => request.active && serverUrl === getCodexRelayCacheIdentity();
-    try {
-      const conversation = await resolveDirectBotConversation(
-        botId,
-        () =>
-          queryClient.fetchQuery({
-            queryKey: ["bot-conversations", serverUrl],
-            queryFn: listBotConversations,
-            staleTime: 0,
-          }),
-        async (input) => {
-          if (!isCurrent()) throw new Error("BOT chat request is no longer active");
-          const created = await createBotConversation(input);
-          void queryClient.invalidateQueries({ queryKey: ["bot-conversations", serverUrl] });
-          return created;
-        },
-      );
-      if (!isCurrent()) return;
-      queryClient.setQueryData(["bot-conversation", serverUrl, conversation.id], conversation);
-      router.push({
-        pathname: "/bot-chat/[conversationId]",
-        params: { conversationId: conversation.id },
-      });
-    } catch (error) {
-      if (isCurrent()) {
-        Alert.alert(botText("无法打开私聊", "Could not open chat"), botError(error), [
-          { text: botText("取消", "Cancel"), style: "cancel" },
-          { text: botText("重试", "Retry"), onPress: () => void openDirectChat(botId) },
-        ]);
-      }
-    } finally {
-      openingRequest.current = null;
-      setOpeningBotId(undefined);
-    }
-  }
-
-  function openGroup() {
-    setGroupName("");
-    setWorkspacePath(workspaces[0] ?? "");
-    setMemberIds([]);
-    setDefaultBotId("");
-    setSheet({ mode: "group", visible: true });
-  }
-  function closeSheet() {
-    setSheet((current) => ({ ...current, visible: false }));
-  }
-  function toggleMember(botId: string) {
-    const next = memberIds.includes(botId)
-      ? memberIds.filter((id) => id !== botId)
-      : [...memberIds, botId];
-    setMemberIds(next);
-    if (!next.includes(defaultBotId)) setDefaultBotId(next[0] ?? "");
-  }
-  async function createGroup() {
-    if (!groupName.trim() || !workspacePath.trim() || !memberIds.length || !defaultBotId || busy)
-      return;
-    setBusy(true);
-    try {
-      const group = await createBotConversation({
-        kind: "group",
-        name: groupName.trim(),
-        workspacePath: workspacePath.trim(),
-        botIds: memberIds,
-        defaultBotId,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["bot-conversations", serverUrl] });
-      closeSheet();
-      router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: group.id } });
-    } catch (error) {
-      Alert.alert(botText("创建群聊失败", "Could not create group"), botError(error));
-    } finally {
-      setBusy(false);
-    }
+    router.push({ pathname: "/bot/[botId]", params: { botId } });
+  };
+  const createBot = () => {
+    Keyboard.dismiss();
+    router.push("/bot/new");
+  };
+  if (desktop) {
+    const renderGrid = (items: typeof bots, archived = false) => (
+      <View style={styles.desktopGrid}>
+        {items.map((bot) => (
+          <Pressable
+            key={bot.id}
+            accessibilityRole="button"
+            accessibilityLabel={botText(`BOT 详情 ${bot.name}`, `BOT details ${bot.name}`)}
+            onPress={() => openBot(bot.id)}
+            style={({ pressed }) => [styles.desktopCard, pressed && styles.pressed]}
+          >
+            <View style={styles.desktopCardHeader}>
+              <BotAvatar bot={bot} size={42} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={styles.desktopCardTitle}>{bot.name}</Text>
+                <Text numberOfLines={1} style={styles.desktopMeta}>
+                  {archived ? botText("已归档", "Archived") : bot.model ?? botText("跟随默认模型", "Default model")}
+                </Text>
+              </View>
+              <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
+            </View>
+            <Text numberOfLines={3} style={styles.desktopSummary}>
+              {archived ? botText("查看历史或恢复", "View history or restore") : botHomeSummary(bot.instructions) ?? botText("未填写描述", "No description")}
+            </Text>
+            <View style={styles.desktopCardFooter}>
+              <Text style={styles.desktopMeta}>{bot.runtimeState === "running"
+                ? botText("执行中", "Running")
+                : bot.runtimeState === "queued" ? botText("排队中", "Queued")
+                : archived ? botText("只读", "Read only") : botText("可用", "Available")}</Text>
+              {bot.updatedAt ? <Text numberOfLines={1} style={styles.desktopMeta}>
+                {botText("更新于", "Updated")} {new Date(bot.updatedAt).toLocaleDateString(appLocale)}
+              </Text> : null}
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    );
+    return (
+      <SafeAreaView edges={["top", "left", "right"]} style={styles.desktopShell}>
+        <View style={[styles.desktopSidebar, { width: sidebarCollapsed ? 56 : 264 }]}>
+          <View style={styles.desktopSidebarHeader}>
+            {!sidebarCollapsed && <Text style={styles.desktopBrand}>Codex Relay</Text>}
+            {!sidebarCollapsed && <Pressable accessibilityRole="button"
+              accessibilityLabel={searchOpen ? botText("关闭搜索", "Close search") : botText("搜索机器人", "Search BOTs")}
+              onPress={toggleSearch} style={styles.desktopIconButton}>
+              <Icon name={searchOpen ? "x" : "search"} size={18} tintColor={theme.textSecondary} />
+            </Pressable>}
+            <Pressable accessibilityRole="button" accessibilityLabel={sidebarCollapsed ? botText("展开 BOT 侧栏", "Expand BOT sidebar") : botText("折叠 BOT 侧栏", "Collapse BOT sidebar")}
+              onPress={() => setSidebarCollapsed(!sidebarCollapsed)} style={styles.desktopIconButton}>
+              <Icon name={sidebarCollapsed ? "sidebarShow" : "sidebarHide"} size={18} tintColor={theme.textSecondary} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.desktopSidebarContent} keyboardShouldPersistTaps="handled">
+            {!sidebarCollapsed && <>
+              {searchOpen && <TextInput autoFocus value={search} onChangeText={setSearch}
+                accessibilityLabel={botText("搜索机器人", "Search BOTs")} placeholder={botText("搜索机器人", "Search BOTs")}
+                placeholderTextColor={theme.textSecondary} style={styles.desktopSearchInput} />}
+              <Text style={styles.desktopMeta}>{botText("BOT 管理", "BOT management")}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={botText("新建机器人", "Create a BOT")}
+                onPress={createBot} style={styles.desktopSidebarRow}>
+                <Icon name="newThread" size={18} tintColor={theme.accent} />
+                <Text style={{ color: theme.accent }}>{botText("新建 BOT", "New BOT")}</Text>
+              </Pressable>
+              {visibleBots.map((bot) => (
+                <Pressable key={bot.id} accessibilityRole="button"
+                  accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
+                  onPress={() => openBot(bot.id)} style={styles.desktopSidebarRow}>
+                  <BotAvatar bot={bot} size={29} />
+                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
+                </Pressable>
+              ))}
+              {archivedBots.length ? <Text style={styles.desktopMeta}>{botText("已归档", "Archived")} · {archivedBots.length}</Text> : null}
+              {archivedBots.map((bot) => (
+                <Pressable key={bot.id} accessibilityRole="button"
+                  accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
+                  onPress={() => openBot(bot.id)} style={styles.desktopSidebarRow}>
+                  <BotAvatar bot={bot} size={29} />
+                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
+                </Pressable>
+              ))}
+            </>}
+          </ScrollView>
+          <DesktopNavigationRail activeTab={desktop.activeTab} onSelectTab={desktop.onSelectTab}
+            layout={sidebarCollapsed ? "rail" : "footer"} />
+        </View>
+        <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={styles.desktopContent} keyboardShouldPersistTaps="handled">
+          <View style={styles.desktopMainHeader}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text accessibilityRole="header" style={styles.desktopTitle}>BOT</Text>
+              <Text style={styles.desktopMeta}>{botText("可复用的角色与会话能力", "Reusable roles and session capabilities")}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={botText("新建 BOT 角色", "New BOT role")} onPress={createBot}
+              style={styles.desktopCreate}>
+              <Icon name="newThread" size={17} tintColor={theme.accent} />
+              <Text style={{ color: theme.accent }}>{botText("新建", "New")}</Text>
+            </Pressable>
+          </View>
+          {!paired && <Text style={styles.desktopMeta}>{botText("连接 Mac Relay 后可使用 BOT", "Connect to Mac Relay to use BOTs")}</Text>}
+          {botsQuery.isLoading && <ActivityIndicator color={theme.powerBlue} />}
+          {botsQuery.error && <Pressable onPress={() => void botsQuery.refetch()}><Text style={styles.error}>{botError(botsQuery.error)} · {botText("点击重试", "Tap to retry")}</Text></Pressable>}
+          <Text style={styles.sectionTitle}>{botText("BOT 角色", "BOT roles")} · {visibleBots.length}</Text>
+          {renderGrid(visibleBots)}
+          {!visibleBots.length && <Text style={styles.empty}>{term ? botText("没有匹配的 BOT", "No matching BOTs") : botText("还没有 BOT", "No BOTs yet")}</Text>}
+          {archivedBots.length > 0 && <><Text style={styles.sectionTitle}>{botText("已归档", "Archived")} · {archivedBots.length}</Text>{renderGrid(archivedBots, true)}</>}
+        </ScrollView>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -209,7 +196,7 @@ export function BotsHome() {
         title="BOT"
         searchOpen={searchOpen}
         query={search}
-        searchLabel={botText("搜索机器人或群聊", "Search BOTs and groups")}
+        searchLabel={botText("搜索机器人", "Search BOTs")}
         closeLabel={botText("关闭搜索", "Close search")}
         clearLabel={botText("清除搜索", "Clear search")}
         onToggleSearch={toggleSearch}
@@ -217,12 +204,10 @@ export function BotsHome() {
         rightAction={
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={botText("新建机器人或群聊", "Create a BOT or group")}
-            disabled={!!openingBotId}
+            accessibilityLabel={botText("新建机器人", "Create a BOT")}
             onPress={() => {
-              if (openingRequest.current) return;
               Keyboard.dismiss();
-              setSheet({ mode: "create", visible: true });
+              router.push("/bot/new");
             }}
             style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
           >
@@ -241,7 +226,6 @@ export function BotsHome() {
           <Pressable
             onPress={() => {
               void botsQuery.refetch();
-              void conversationsQuery.refetch();
             }}
           >
             <Text style={styles.error}>
@@ -249,27 +233,15 @@ export function BotsHome() {
             </Text>
           </Pressable>
         ) : null}
-        <View style={styles.section}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.sectionTitle, { color: theme.textSecondaryStrong }]}
-          >
-            {botText("机器人", "BOTs")}
-          </Text>
-        </View>
         {visibleBots.map((bot) => (
           <BotRow
             key={bot.id}
             compact
-            disabled={!!openingBotId}
-            busy={openingBotId === bot.id}
             title={bot.name}
             subtitle={botHomeSummary(bot.instructions)}
             leading={<BotAvatar bot={bot} size={38} />}
             trailing={
-              openingBotId === bot.id ? (
-                <ActivityIndicator size="small" color={theme.powerBlue} />
-              ) : bot.runtimeState === "queued" || bot.runtimeState === "running" ? (
+              bot.runtimeState === "queued" || bot.runtimeState === "running" ? (
                 <View style={styles.statusTrailing}>
                   <View
                     style={[
@@ -295,7 +267,10 @@ export function BotsHome() {
                 </View>
               ) : undefined
             }
-            onPress={() => void openDirectChat(bot.id)}
+            onPress={() => {
+              Keyboard.dismiss();
+              router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } });
+            }}
           />
         ))}
         {!visibleBots.length ? (
@@ -305,173 +280,55 @@ export function BotsHome() {
               : botText("还没有 BOT", "No BOTs yet")}
           </Text>
         ) : null}
-        <View style={styles.section}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.sectionTitle, { color: theme.textSecondaryStrong }]}
-          >
-            {botText("群聊", "Groups")}
-          </Text>
-        </View>
-        {visibleGroups.map((group) => (
-          <BotRow
-            key={group.id}
-            compact
-            disabled={!!openingBotId}
-            title={group.name}
-            subtitle={group.botIds
-              .map((id) => bots.find((bot) => bot.id === id)?.name)
-              .filter(Boolean)
-              .join(" · ")}
-            leading={
-              <View style={styles.groupAvatar}>
-                <Text style={styles.groupAvatarText}>#</Text>
-              </View>
-            }
-            onPress={() => {
-              if (openingRequest.current) return;
-              Keyboard.dismiss();
-              router.push({
-                pathname: "/bot-chat/[conversationId]",
-                params: { conversationId: group.id },
-              });
-            }}
-          />
-        ))}
-        {!visibleGroups.length ? (
-          <Text style={[styles.empty, { color: theme.textSecondary }]}>
-            {term
-              ? botText("没有匹配的群聊", "No matching groups")
-              : botText("将多个 BOT 加入同一个群", "Bring several BOTs into one group")}
-          </Text>
-        ) : null}
-      </ScrollView>
-      <AppBottomSheet
-        title={
-          sheet.mode === "create" ? botText("新建", "Create") : botText("创建群聊", "Create group")
-        }
-        visible={sheet.visible}
-        onClose={closeSheet}
-      >
-        {sheet.mode === "create" ? (
+        {archivedBots.length ? (
           <>
-            <SheetActionRow
-              accessibilityLabel={botText("新建机器人", "New BOT")}
-              title={botText("新建机器人", "New BOT")}
-              icon="agentAsterisk"
-              onPress={() => {
-                closeSheet();
-                router.push("/bot/new");
-              }}
-            />
-            <SheetActionRow
-              accessibilityLabel={botText("新建群聊", "New group")}
-              title={botText("新建群聊", "New group")}
-              icon="newChat"
-              onPress={openGroup}
-            />
-          </>
-        ) : (
-          <>
-            <GroupField
-              label={botText("群名", "Group name")}
-              value={groupName}
-              onChangeText={setGroupName}
-              placeholder={botText("例如：产品讨论", "For example: Product team")}
-            />
-            <GroupField
-              label={botText("共享工作目录", "Shared working directory")}
-              value={workspacePath}
-              onChangeText={setWorkspacePath}
-              placeholder="/Users/name/Project"
-              autoCapitalize="none"
-            />
-            {workspaces.length ? (
-              <>
-                <Text style={[styles.sheetLabel, { color: theme.textSecondaryStrong }]}>
-                  {botText("最近目录", "Recent directories")}
-                </Text>
-                {workspaces.map((path) => (
-                  <SheetActionRow
-                    key={path}
-                    accessibilityLabel={path}
-                    icon="folder"
-                    title={path.split("/").filter(Boolean).pop() || path}
-                    subtitle={path}
-                    selected={workspacePath === path}
-                    onPress={() => setWorkspacePath(path)}
-                  />
-                ))}
-              </>
-            ) : null}
-            <Text style={[styles.sheetLabel, { color: theme.textSecondaryStrong }]}>
-              {botText("成员", "Members")}
-            </Text>
-            {bots.map((bot) => (
-              <SheetActionRow
+            <View style={styles.section}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.sectionTitle, { color: theme.textSecondaryStrong }]}
+              >
+                {botText("已归档", "Archived")}
+              </Text>
+            </View>
+            {archivedBots.map((bot) => (
+              <BotRow
                 key={bot.id}
-                accessibilityLabel={bot.name}
-                icon="agentAtom"
+                compact
                 title={bot.name}
-                selected={memberIds.includes(bot.id)}
-                trailing={<SheetSelectedDot selected={memberIds.includes(bot.id)} />}
-                onPress={() => toggleMember(bot.id)}
+                subtitle={botText("查看历史或恢复", "View history or restore")}
+                leading={<BotAvatar bot={bot} size={38} />}
+                onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } })}
               />
             ))}
-            <Text style={[styles.sheetLabel, { color: theme.textSecondaryStrong }]}>
-              {botText("默认回复 BOT", "Default BOT")}
-            </Text>
-            {bots
-              .filter((bot) => memberIds.includes(bot.id))
-              .map((bot) => (
-                <SheetActionRow
-                  key={bot.id}
-                  accessibilityLabel={bot.name}
-                  icon="agentAtom"
-                  title={bot.name}
-                  selected={defaultBotId === bot.id}
-                  trailing={<SheetSelectedDot selected={defaultBotId === bot.id} />}
-                  onPress={() => setDefaultBotId(bot.id)}
-                />
-              ))}
-            <BotPrimaryButton
-              label={
-                busy
-                  ? botText("创建中…", "Creating…")
-                  : botText("创建并进入群聊", "Create and open group")
-              }
-              disabled={busy || !groupName.trim() || !workspacePath.trim() || !memberIds.length}
-              onPress={() => void createGroup()}
-            />
           </>
-        )}
-      </AppBottomSheet>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function GroupField({
-  label,
-  ...props
-}: { label: string } & React.ComponentProps<typeof TextInput>) {
-  const theme = useTheme();
-  return (
-    <View style={styles.field}>
-      <Text style={[styles.sheetLabel, { color: theme.textSecondaryStrong }]}>{label}</Text>
-      <AppBottomSheetTextInput
-        {...props}
-        placeholderTextColor={theme.textSecondary}
-        style={[
-          styles.sheetInput,
-          { color: theme.text, backgroundColor: theme.backgroundSelected },
-        ]}
-      />
-    </View>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
   screen: { flex: 1 },
+  desktopShell: { flex: 1, flexDirection: "row", backgroundColor: theme.background },
+  desktopSidebar: { backgroundColor: theme.backgroundAlt, borderRightColor: theme.borderSubtle, borderRightWidth: StyleSheet.hairlineWidth },
+  desktopSidebarHeader: { flexDirection: "row", alignItems: "center", padding: 10, gap: 5 },
+  desktopBrand: { fontWeight: "700", fontSize: 15, flex: 1 },
+  desktopIconButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  desktopSidebarContent: { flexGrow: 1, padding: 10, gap: 6 },
+  desktopSidebarRow: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 40, borderRadius: 7, padding: 8 },
+  desktopSearchInput: { minHeight: 36, borderRadius: 7, backgroundColor: theme.backgroundElement, paddingHorizontal: 10, color: theme.text },
+  desktopContent: { padding: 24, gap: 16 },
+  desktopMainHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.borderSubtle },
+  desktopTitle: { fontSize: 23, fontWeight: "700" },
+  desktopCreate: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: 8, padding: 10, backgroundColor: theme.backgroundElement },
+  desktopGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  desktopCard: { flexBasis: 280, flexGrow: 1, maxWidth: 420, minHeight: 142, backgroundColor: theme.backgroundElement, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.borderSubtle, borderRadius: 12, padding: 14, gap: 12 },
+  desktopCardHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+  desktopCardTitle: { fontSize: 15, fontFamily: Fonts.sansSemiBold },
+  desktopSummary: { flex: 1, color: theme.textSecondary, fontSize: 13 },
+  desktopMeta: { color: theme.textSecondary, fontSize: 12 },
+  desktopCardFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+
   addButton: {
     width: 44,
     height: 44,
@@ -484,21 +341,9 @@ const styles = StyleSheet.create((theme) => ({
   pressed: { opacity: 0.64, transform: [{ scale: 0.96 }] },
   section: { paddingTop: 14, paddingBottom: 2 },
   sectionTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14 },
-  groupAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: theme.backgroundAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  groupAvatarText: { color: theme.accent, fontFamily: Fonts.sansBold, fontSize: 22 },
   statusTrailing: { flexDirection: "row", alignItems: "center", gap: 7 },
   statusBadge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 4 },
   statusText: { fontFamily: Fonts.sansMedium, fontSize: 10 },
   empty: { fontSize: 13, paddingVertical: 16 },
   error: { color: theme.danger, fontSize: 13, paddingVertical: 12 },
-  field: { gap: 6, marginBottom: 10 },
-  sheetLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 13, marginTop: 10, marginBottom: 4 },
-  sheetInput: { minHeight: 44, borderRadius: 11, paddingHorizontal: 12, fontSize: 15 },
 }));

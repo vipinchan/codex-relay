@@ -1,0 +1,6 @@
+{
+  "name": "workflow-pdf-preview",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only iOS PDFKit view for verified workflow artifact snapshots"
+}

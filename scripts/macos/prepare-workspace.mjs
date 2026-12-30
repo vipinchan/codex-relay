@@ -13,8 +13,9 @@ execFileSync(
   [
     "-a",
     "--delete",
-    "--exclude=ios",
-    "--exclude=android",
+    // Skip generated app projects, not native sources in local Expo modules.
+    "--exclude=/ios/",
+    "--exclude=/android/",
     "--exclude=node_modules",
     "--exclude=.expo",
     "--exclude=.env*",

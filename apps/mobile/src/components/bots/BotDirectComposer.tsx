@@ -31,6 +31,7 @@ export function BotDirectComposer({
   hasRunning,
   onCancel,
   onSent,
+  workflowLocked = false,
 }: {
   conversation: BotConversation;
   bot: Bot;
@@ -38,6 +39,7 @@ export function BotDirectComposer({
   hasRunning: boolean;
   onCancel: () => void;
   onSent: () => Promise<void>;
+  workflowLocked?: boolean;
 }) {
   const { getBotConversationRuntime, listSkills, updateBotConversationPreferences } =
     useComputerOperations({
@@ -155,7 +157,7 @@ export function BotDirectComposer({
       />
       <View style={styles.scope}>
         <Text numberOfLines={1} style={styles.hint}>
-          {savingPreferences
+          {workflowLocked ? botText("协作阶段 · 沿用工作流 BOT 配置", "Collaborative stage · frozen BOT settings") : savingPreferences
             ? botText("正在保存会话配置…", "Saving conversation settings…")
             : Object.keys(preferences).length
               ? botText("使用当前会话配置", "Using conversation settings")
@@ -172,7 +174,7 @@ export function BotDirectComposer({
         isAttachingImage={attaching}
         isRunning={running}
         contextWindowUsage={runtimeQuery.data?.contextWindowUsage ?? undefined}
-        footer={
+        footer={workflowLocked ? undefined :
           <ChatControls
             models={models}
             runtimeMode={preferences.runtimeMode ?? bot.runtimeMode}
@@ -205,7 +207,7 @@ export function BotDirectComposer({
         }}
         queuedPrompts={[]}
         rateLimitBuckets={limitsQuery.data?.buckets ?? []}
-        skills={skillsQuery.data?.skills ?? []}
+        skills={workflowLocked ? [] : skillsQuery.data?.skills ?? []}
         skillsLoadState={
           skillsQuery.isPending ? "loading" : skillsQuery.isError ? "failed" : "loaded"
         }

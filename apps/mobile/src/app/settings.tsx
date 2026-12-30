@@ -1,5 +1,6 @@
+import { appText } from "@/lib/app-text";
 import { useTheme } from "@/hooks/use-theme";
-import { HotUpdater } from "@hot-updater/react-native";
+import { HotUpdater } from "@/lib/hot-updater-adapter";
 import { isMacLocalBuild } from "@/lib/build-platform";
 import { useSelector } from "@legendapp/state/react";
 import { useQuery } from "@tanstack/react-query";
@@ -101,10 +102,10 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     appUpdate.status === "downloading" || appUpdate.status === "updating";
   const appUpdateActionLabel =
     appUpdate.status === "downloading"
-      ? "Downloading"
+      ? appText("正在下载", "Downloading")
       : appUpdate.status === "updating"
-        ? "Restarting"
-        : "Restart";
+        ? appText("正在重启", "Restarting")
+        : appText("重启", "Restart");
 
   useEffect(() => {
     let isActive = true;
@@ -203,12 +204,12 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     const id = getActiveComputer()?.id;
     hapticWarning();
     Alert.alert(
-      "Remove current pairing?",
-      "This removes this computer from your phone. Other saved computers and tasks on your Mac are kept.",
+      appText("移除当前配对？", "Remove current pairing?"),
+      appText("仅从本设备移除此电脑，其他已保存电脑及 Mac 上的任务不受影响。", "This removes this computer from your phone. Other saved computers and tasks on your Mac are kept."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: appText("取消", "Cancel"), style: "cancel" },
         {
-          text: "Remove",
+          text: appText("移除", "Remove"),
           style: "destructive",
           onPress: () => {
             if (id) removeComputer(id);
@@ -246,7 +247,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     } catch (caught) {
       setPushNotificationPreferences(previousPreferences);
       hapticWarning();
-      Alert.alert("Notifications unavailable", settingsErrorMessage(caught));
+      Alert.alert(appText("通知不可用", "Notifications unavailable"), settingsErrorMessage(caught));
     } finally {
       setPushNotificationsUpdating(false);
     }
@@ -301,7 +302,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Back to threads"
+              accessibilityLabel={appText("返回会话", "Back to threads")}
               onPress={closeSettings}
               style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
             >
@@ -310,10 +311,10 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           )}
           <View style={styles.titleGroup}>
             <ThemedText type="smallBold" style={styles.title}>
-              Settings
+              {appText("设置", "Settings")}
             </ThemedText>
             <ThemedText type="code" themeColor="textSecondary" style={styles.subtitle}>
-              Account
+              {appText("账户", "Account")}
             </ThemedText>
           </View>
           <View style={styles.headerButtonPlaceholder} />
@@ -327,12 +328,12 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           <AppearanceSettings />
           <Animated.View layout={settingsLayoutTransition} style={styles.section}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-              Project
+              {appText("项目", "Project")}
             </ThemedText>
             <Animated.View layout={settingsLayoutTransition} style={styles.projectLinkList}>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel="Open Codex Relay GitHub repository"
+                accessibilityLabel={appText("打开 Codex Relay GitHub 仓库", "Open Codex Relay GitHub repository")}
                 onPress={() => openProjectLink(codexRelayRepositoryUrl)}
                 style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
               >
@@ -356,7 +357,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
               </Pressable>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel="Open gronxb GitHub Sponsors"
+                accessibilityLabel={appText("打开 gronxb GitHub 赞助页", "Open gronxb GitHub Sponsors")}
                 onPress={() => openProjectLink(codexRelaySponsorUrl)}
                 style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
               >
@@ -365,7 +366,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 </View>
                 <View style={styles.projectLinkCopy}>
                   <ThemedText type="smallBold" style={styles.projectLinkTitle}>
-                    Sponsor
+                    {appText("赞助", "Sponsor")}
                   </ThemedText>
                   <ThemedText
                     type="code"
@@ -383,7 +384,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
 
           <Animated.View layout={settingsLayoutTransition} style={styles.section}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-              Usage Limits
+              {appText("使用额度", "Usage Limits")}
             </ThemedText>
             <Animated.View layout={settingsLayoutTransition} style={styles.usageCard}>
               {rateLimitRows.length > 0 ? (
@@ -407,7 +408,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 >
                   <View style={styles.usageCopy}>
                     <ThemedText type="smallBold" style={styles.usageTitle}>
-                      Rate limits
+                      {appText("额度限制", "Rate limits")}
                     </ThemedText>
                     <ThemedText
                       type="small"
@@ -415,8 +416,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                       style={styles.usageSubtitle}
                     >
                       {rateLimitsQuery.isFetching
-                        ? "Checking current usage"
-                        : "Unavailable from this runtime"}
+                        ? appText("正在查询当前用量", "Checking current usage")
+                        : appText("当前运行环境无法获取", "Unavailable from this runtime")}
                     </ThemedText>
                   </View>
                 </Animated.View>
@@ -429,7 +430,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           {hasPairedSession ? (
             <Animated.View layout={settingsLayoutTransition} style={styles.section}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-                Notifications
+                {appText("通知", "Notifications")}
               </ThemedText>
               <Animated.View layout={settingsLayoutTransition} style={styles.notificationPanel}>
                 {pushNotificationsSupported ? (
@@ -439,38 +440,48 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                       themeColor="textSecondary"
                       style={styles.notificationIntro}
                     >
-                      Generic alerts only. Chat content stays on your paired computer.
+                      {appText("仅发送通用提醒，会话内容保留在已配对电脑中。", "Generic alerts only. Chat content stays on your paired computer.")}
                     </ThemedText>
                     <PushNotificationToggle
-                      accessibilityLabel="Notify when a Codex turn ends"
+                      accessibilityLabel={appText("Codex 完成一轮时通知", "Notify when a Codex turn ends")}
                       disabled={pushNotificationsLoading || pushNotificationsUpdating}
                       onValueChange={(value) =>
                         void updatePushNotificationPreference("turnTerminal", value)
                       }
-                      subtitle="When Codex completes or fails a turn"
-                      title="Turn complete"
+                      subtitle={appText("Codex 一轮执行完成或失败时", "When Codex completes or fails a turn")}
+                      title={appText("执行完成", "Turn complete")}
                       value={pushNotificationPreferences.turnTerminal}
                     />
                     <PushNotificationToggle
-                      accessibilityLabel="Include remaining Codex usage in turn-complete notifications"
+                      accessibilityLabel={appText("执行完成通知中包含 Codex 剩余额度", "Include remaining Codex usage in turn-complete notifications")}
                       disabled={pushNotificationsLoading || pushNotificationsUpdating}
                       onValueChange={(value) =>
                         void updatePushNotificationPreference("includeRemainingUsage", value)
                       }
-                      subtitle="Show the lowest remaining Codex limit after a turn"
-                      title="Remaining usage"
+                      subtitle={appText("显示执行后的最低剩余额度", "Show the lowest remaining Codex limit after a turn")}
+                      title={appText("剩余额度", "Remaining usage")}
                       value={pushNotificationPreferences.includeRemainingUsage}
                     />
                     <PushNotificationToggle
-                      accessibilityLabel="Notify when Codex needs action"
+                      accessibilityLabel={appText("Codex 需要操作时通知", "Notify when Codex needs action")}
                       disabled={pushNotificationsLoading || pushNotificationsUpdating}
                       onValueChange={(value) =>
                         void updatePushNotificationPreference("actionRequired", value)
                       }
-                      showDivider={false}
-                      subtitle="When Codex needs approval or input"
-                      title="Action required"
+                      subtitle={appText("Codex 需要审批或输入时", "When Codex needs approval or input")}
+                      title={appText("待处理", "Action required")}
                       value={pushNotificationPreferences.actionRequired}
+                    />
+                    <PushNotificationToggle
+                      accessibilityLabel={appText("工作流进展通知", "Notify about Workflow updates")}
+                      disabled={pushNotificationsLoading || pushNotificationsUpdating}
+                      onValueChange={(value) =>
+                        void updatePushNotificationPreference("workflowUpdates", value)
+                      }
+                      showDivider={false}
+                      subtitle={appText("工作流需要审批或输入、发生阻塞或完成时", "When a Workflow needs approval or input, is blocked, or completes")}
+                      title={appText("工作流进展", "Workflow updates")}
+                      value={pushNotificationPreferences.workflowUpdates ?? false}
                     />
                   </>
                 ) : (
@@ -479,7 +490,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                     themeColor="textSecondary"
                     style={styles.notificationIntro}
                   >
-                    Push notifications are available in the iOS and Android apps.
+                    {appText("iOS 和 Android 客户端支持推送通知。", "Push notifications are available in the iOS and Android apps.")}
                   </ThemedText>
                 )}
               </Animated.View>
@@ -489,11 +500,11 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           {hasPairedSession ? (
             <Animated.View layout={settingsLayoutTransition} style={styles.section}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-                Session
+                {appText("会话", "Session")}
               </ThemedText>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Sign out"
+                accessibilityLabel={appText("退出配对", "Sign out")}
                 onPress={signOut}
                 style={({ pressed }) => [styles.signOutRow, pressed && styles.pressed]}
               >
@@ -503,14 +514,14 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   </View>
                   <View style={styles.signOutCopy}>
                     <ThemedText type="smallBold" style={styles.signOutTitle}>
-                      Sign out
+                      {appText("退出配对", "Sign out")}
                     </ThemedText>
                     <ThemedText
                       type="small"
                       themeColor="textSecondary"
                       style={styles.signOutSubtitle}
                     >
-                      Pair again on this device
+                      {appText("在本设备重新配对", "Pair again on this device")}
                     </ThemedText>
                   </View>
                 </View>
@@ -534,13 +545,13 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   />
                 </View>
                 <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
-                  Version {releaseVersionLabel}
-                  {appUpdate.status === "manual" ? " · local Mac build" : null}
-                  {appUpdate.status === "checking" ? " · checking" : null}
-                  {appUpdate.status === "current" ? " · current" : null}
-                  {appUpdate.status === "downloading" ? " · downloading" : null}
-                  {appUpdate.status === "ready" ? " · restart ready" : null}
-                  {appUpdate.status === "error" ? " · check failed" : null}
+                  {appText("版本", "Version")} {releaseVersionLabel}
+                  {appUpdate.status === "manual" ? appText(" · Mac 本地版本", " · local Mac build") : null}
+                  {appUpdate.status === "checking" ? appText(" · 检查中", " · checking") : null}
+                  {appUpdate.status === "current" ? appText(" · 已是最新版本", " · current") : null}
+                  {appUpdate.status === "downloading" ? appText(" · 下载中", " · downloading") : null}
+                  {appUpdate.status === "ready" ? appText(" · 待重启", " · restart ready") : null}
+                  {appUpdate.status === "error" ? appText(" · 检查失败", " · check failed") : null}
                   {appliedBundleSuffix ? ` · bundle ${appliedBundleSuffix}` : null}
                 </ThemedText>
               </Pressable>
@@ -554,7 +565,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
-                      appUpdate.status === "ready" ? "Restart app" : "Preparing app update"
+                      appUpdate.status === "ready" ? appText("重启应用", "Restart app") : appText("正在准备应用更新", "Preparing app update")
                     }
                     disabled={isAppUpdateActionDisabled}
                     onPress={() => void applyAppUpdate()}
@@ -598,7 +609,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   <View style={styles.hotUpdaterLogActions}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Clear HotUpdater logs"
+                      accessibilityLabel={appText("清除更新日志", "Clear HotUpdater logs")}
                       onPress={clearHotUpdaterLogs}
                       style={({ pressed }) => [
                         styles.hotUpdaterLogButton,
@@ -606,12 +617,12 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                       ]}
                     >
                       <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
-                        Clear
+                        {appText("清除", "Clear")}
                       </ThemedText>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Hide HotUpdater logs"
+                      accessibilityLabel={appText("隐藏更新日志", "Hide HotUpdater logs")}
                       onPress={() => setShowHotUpdaterLogs(false)}
                       style={({ pressed }) => [
                         styles.hotUpdaterLogButton,
@@ -619,14 +630,14 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                       ]}
                     >
                       <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
-                        Hide
+                        {appText("隐藏", "Hide")}
                       </ThemedText>
                     </Pressable>
                   </View>
                 </View>
                 <View style={styles.hotUpdaterConfigRow}>
                   <ThemedText type="code" style={styles.hotUpdaterConfigLabel}>
-                    Base URL
+                    {appText("基础地址", "Base URL")}
                   </ThemedText>
                   <ThemedText
                     type="code"
@@ -660,7 +671,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   ))
                 ) : (
                   <ThemedText type="small" themeColor="textSecondary" style={styles.versionMessage}>
-                    No OTA download events captured in this session.
+                    {appText("本次会话未记录在线更新下载事件。", "No OTA download events captured in this session.")}
                   </ThemedText>
                 )}
               </Animated.View>
@@ -745,7 +756,7 @@ function RateLimitProgressRow({
       <View style={styles.usageHeader}>
         <View style={styles.usageCopy}>
           <ThemedText type="smallBold" style={styles.usageTitle} numberOfLines={1}>
-            {label}
+            {label === "Weekly" ? appText("每周", "Weekly") : label === "Daily" ? appText("每日", "Daily") : label}
           </ThemedText>
           <ThemedText
             type="small"
@@ -753,7 +764,7 @@ function RateLimitProgressRow({
             style={styles.usageSubtitle}
             numberOfLines={1}
           >
-            {remainingText} left
+            {appText(`剩余 ${remainingText.replace(" until ", "，重置于 ")}`, `${remainingText} left`)}
           </ThemedText>
         </View>
         <View style={[styles.usagePercentBadge, { borderColor: progressColor }]}>
@@ -781,10 +792,10 @@ function RateLimitProgressRow({
       </View>
       <View style={styles.usageMetaRow}>
         <ThemedText type="code" themeColor="textSecondary" style={styles.usageMetaText}>
-          Used {clampedUsedPercent}%
+          {appText("已用", "Used")} {clampedUsedPercent}%
         </ThemedText>
         <ThemedText type="code" themeColor="textSecondary" style={styles.usageMetaText}>
-          Remaining {clampedRemainingPercent}%
+          {appText("剩余", "Remaining")} {clampedRemainingPercent}%
         </ThemedText>
       </View>
     </Animated.View>
@@ -809,7 +820,7 @@ function settingsErrorMessage(error: unknown) {
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return "Could not reach the selected server address.";
+  return appText("无法连接所选服务地址。", "Could not reach the selected server address.");
 }
 
 function appliedHotUpdateBundleSuffix() {

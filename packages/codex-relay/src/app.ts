@@ -2,6 +2,7 @@ import {
   ArchiveThreadResponseSchema,
   BotResponseSchema,
   BotConversationResponseSchema,
+  BotSessionBindingsResponseSchema,
   BotConversationRuntimeResponseSchema,
   BotDefinitionResponseSchema,
   UpdateBotDefinitionRequestSchema,
@@ -139,6 +140,7 @@ import {
 } from "es-git";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { bodyLimit } from "hono/body-limit";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -159,7 +161,7 @@ import { mkdir, open, readFile, readdir, realpath, stat, writeFile } from "node:
 import { createRequire } from "node:module";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL as NodeURL } from "node:url";
 import { promisify } from "node:util";
 import * as pty from "@lydell/node-pty";
 import { z } from "zod";
@@ -186,8 +188,38 @@ import {
   type CodexClient,
 } from "./codex.js";
 import { readLatestContextWindowUsage } from "./context-window.js";
-import { createBotStore } from "./bot-store.js";
-import { createBotRuntime } from "./bot-runtime.js";
+import {
+  WorkflowLightConflict,
+  verifyWorkflowWorkspace,
+  ensureWorkflowDirectory,
+} from "./workflow-light-store.js";
+import {
+  WorkflowLightTemplateCreateSchema,
+  WorkflowGroupTemplateCreateSchema,
+  WorkflowArtifactPreviewSchema,
+  WorkflowManualSubmitSchema,
+  WorkflowRevisionApplySchema,
+  WorkflowRunMetadataSchema,
+  WorkflowRunArchiveSchema,
+  WorkflowPreflightRequestSchema,
+  WorkflowGroupTemplateEditSchema,
+  WorkflowLightTemplateEditSchema,
+  WorkflowLightPublishSchema,
+  WorkflowLightRunCreateSchema,
+  WorkflowLightDraftCancelSchema,
+  WorkflowLightDecisionSchema,
+  WorkflowSupplementSchema,
+  WorkflowCollaborationSubmitSchema,
+  WorkflowCollaborationMaterialSchema,
+} from "./api-schema.js";
+import { BotArchivedError, createBotStore } from "./bot-store.js";
+import {
+  captureWorkflowArtifacts,
+  captureManualUploads,
+  verifyWorkflowArtifacts,
+  type WorkflowArtifact,
+} from "./workflow-light-artifacts.js";
+import { createBotRuntime, turnState, finalText } from "./bot-runtime.js";
 import {
   clarificationQuestions,
   clarificationResponse,
@@ -209,6 +241,7 @@ import {
 import { codexRelayDataPath } from "./paths.js";
 import {
   deliveredFileMetadata,
+  registeredArtifactMetadata,
   DeliveredFileTooLargeError,
   readDeliveredFileChunk,
   type DeliveredFileInput,
@@ -415,7 +448,7 @@ export function createApp(options: AppOptions = {}) {
     if (snapshot.status === "valid") {
       const definition = snapshot.definition;
       const current = await (await botStore).getBot(bot.id);
-      if (!current) return;
+      if (!current || current.archivedAt) return;
       const fields = [
         "name",
         "color",
@@ -462,6 +495,9 @@ export function createApp(options: AppOptions = {}) {
   );
   const threads = new Map<string, ThreadMetadata>();
   const messagesByThreadId = new Map<string, ChatMessage[]>();
+  // A new Codex thread has no rollout until its first turn. Only threads
+  // created without an initial prompt by this Relay process qualify.
+  const freshAppServerThreadIds = new Set<string>();
   const messageFileDownloads = new Map<
     string,
     {
@@ -528,6 +564,13 @@ export function createApp(options: AppOptions = {}) {
       const threadId = firstString(params, ["threadId"]);
       if (!threadId || titleGenerationThreadIds.has(threadId)) {
         return;
+      }
+      if (
+        ["turn/started", "turn/completed", "item/completed", "thread/reverted"].includes(
+          notification.method,
+        )
+      ) {
+        freshAppServerThreadIds.delete(threadId);
       }
       if (notification.method === "thread/reverted") {
         invalidateAppServerHistory(threadId);
@@ -852,12 +895,68 @@ export function createApp(options: AppOptions = {}) {
     return secureJson(c, options.pairing, secureSessionsByTokenHash, response);
   });
 
+  app.use("/v1/bot-conversations/:conversationId/*", async (c, next) => {
+    if (
+      c.req.method !== "GET" &&
+      c.req.method !== "OPTIONS" &&
+      !(c.req.method === "POST" && c.req.path.endsWith("/messages")) &&
+      (await (await botStore).workflow.isWorkflowConversation(c.req.param("conversationId")))
+    )
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_owned", "Use the Workflow controls for this session."),
+        409,
+      );
+    await next();
+  });
+  app.use("/v1/bot-conversations/:conversationId", async (c, next) => {
+    if (
+      c.req.method !== "GET" &&
+      c.req.method !== "OPTIONS" &&
+      (await (await botStore).workflow.isWorkflowConversation(c.req.param("conversationId")))
+    )
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_owned", "Use the Workflow controls for this session."),
+        409,
+      );
+    await next();
+  });
+
+  // Workflow members and attempts are visible through the unified session
+  // list, but writes must follow their canonical conversation or run controls.
+  for (const path of ["/v1/threads/:threadId", "/v1/threads/:threadId/*"]) {
+    app.use(path, async (c, next) => {
+      const threadId = c.req.param("threadId");
+      if (
+        threadId &&
+        !["GET", "HEAD", "OPTIONS"].includes(c.req.method) &&
+        (await (await botStore).workflow.isWorkflowThread(threadId))
+      ) {
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("workflow_owned", "Use the Workflow or Group controls for this session."),
+          409,
+        );
+      }
+      await next();
+    });
+  }
+
   app.get(apiPaths.bots, async (c) => {
     const bots = await Promise.all(
-      (await (await botStore).listBots()).map(async (bot) => {
-        await readBotDefinition(bot);
-        return (await (await botStore).getBot(bot.id))!;
-      }),
+      (await (await botStore).listBots(c.req.query("includeArchived") === "true")).map(
+        async (bot) => {
+          if (!bot.archivedAt) await readBotDefinition(bot);
+          return (await (await botStore).getBot(bot.id))!;
+        },
+      ),
     );
     return secureJson(
       c,
@@ -927,7 +1026,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/v1/bots/:botId", async (c) => {
     const storedBot = await (await botStore).getBot(c.req.param("botId"));
-    if (storedBot) await readBotDefinition(storedBot);
+    if (storedBot && !storedBot.archivedAt) await readBotDefinition(storedBot);
     const bot = storedBot ? await (await botStore).getBot(storedBot.id) : undefined;
     return secureJson(
       c,
@@ -976,6 +1075,14 @@ export function createApp(options: AppOptions = {}) {
         secureSessionsByTokenHash,
         apiError("not_found", "BOT not found."),
         404,
+      );
+    if (storedBot.archivedAt)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("bot_archived", "Restore this BOT before editing."),
+        409,
       );
     try {
       const { expectedRevision, ...patch } = parsed.data;
@@ -1055,6 +1162,14 @@ export function createApp(options: AppOptions = {}) {
         apiError("not_found", "BOT not found."),
         404,
       );
+    if (bot.archivedAt)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("bot_archived", "Restore this BOT before editing."),
+        409,
+      );
     try {
       const snapshot = await botDefinitions.writeAndSynchronize(
         bot,
@@ -1083,6 +1198,33 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
+  for (const archive of [true, false]) {
+    app.post(archive ? "/v1/bots/:botId/archive" : "/v1/bots/:botId/restore", async (c) => {
+      try {
+        const bot = await (await botStore).setBotArchived(c.req.param("botId"), archive);
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          bot
+            ? BotResponseSchema.parse({
+                bot: { ...bot, runtimeState: botRuntime.getBotState(bot.id) },
+              })
+            : apiError("not_found", "BOT not found."),
+          bot ? 200 : 404,
+        );
+      } catch (error) {
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("conflict", errorMessage(error)),
+          409,
+        );
+      }
+    });
+  }
+
   app.delete("/v1/bots/:botId", async (c) => {
     try {
       const removed = await (await botStore).deleteBot(c.req.param("botId"));
@@ -1108,6 +1250,1300 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
+  // Reuse the existing BOT runtime, message store, and native App Server.
+  type WorkflowReservation = NonNullable<
+    Awaited<ReturnType<Awaited<typeof botStore>["workflow"]["startRun"]>>
+  >;
+  async function workflowDirectory(root: string, parts: string[]) {
+    return ensureWorkflowDirectory(await canonicalBotWorkspacePath(root), parts);
+  }
+  async function workflowResultFiles(
+    root: string,
+    runId: string,
+    attemptId: string,
+    sourcePath: string,
+    outputFiles: string[],
+    state: string,
+  ): Promise<{ artifacts: WorkflowArtifact[]; error?: string }> {
+    if (state !== "completed" || !outputFiles.length) return { artifacts: [] };
+    try {
+      const dest = await workflowDirectory(root, [
+        ".relay",
+        "workflows",
+        runId,
+        "artifacts",
+        attemptId,
+      ]);
+      return { artifacts: await captureWorkflowArtifacts(sourcePath, dest, outputFiles) };
+    } catch (error) {
+      return { artifacts: [], error: "Required artifact capture failed: " + errorMessage(error) };
+    }
+  }
+  async function notifyWorkflowState(id: string) {
+    if (!pushNotificationDispatcher) return;
+    try {
+      const state = await (await botStore).workflow.claimWorkflowNotification(id);
+      if (state)
+        await pushNotificationDispatcher.dispatch({
+          intent: "workflow_update",
+          workflowRunId: id,
+          workflowState: state,
+        });
+    } catch {
+      // Push is best effort; the workflow state and in-app review are authoritative.
+    }
+  }
+  type WorkflowDispatchResult = Awaited<ReturnType<Awaited<typeof botStore>["appendUserWithReplies"]>>;
+  async function dispatchWorkflowAttempt(
+    attempt: WorkflowReservation,
+    continuation?: { requestId: string; attachments?: PromptAttachment[] },
+  ): Promise<WorkflowDispatchResult | undefined> {
+    if (attempt.siblings?.length) {
+      const { siblings, ...initial } = attempt;
+      await Promise.all([initial, ...siblings].map((item) => dispatchWorkflowAttempt(item)));
+      return;
+    }
+    const store = await botStore;
+    try {
+      await verifyWorkflowWorkspace(attempt.workspacePath, attempt.workspaceIdentity);
+      await verifyWorkflowArtifacts(attempt.inputArtifacts);
+      const name = attempt.bot.name.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 40) || "BOT";
+      const path = await workflowDirectory(attempt.workspacePath, [
+        ".relay",
+        "workflows",
+        attempt.runId,
+        "bots",
+        name + "--" + attempt.bot.id,
+        ...(attempt.taskId ? ["tasks", attempt.taskId] : []),
+        "sessions",
+        attempt.conversationId,
+      ]);
+      const conversation = attempt.continuationThreadId
+        ? await store.getConversation(attempt.conversationId)
+        : await store.createConversation(
+            { kind: "direct", botId: attempt.bot.id, workspacePath: path },
+            attempt.conversationId,
+          );
+      if (!conversation || conversation.workspacePath !== path || conversation.botId !== attempt.bot.id)
+        throw new WorkflowLightConflict("Original workflow conversation changed.");
+      if (attempt.continuationThreadId &&
+          (await store.getThread(conversation.id, attempt.bot.id))?.threadId !== attempt.continuationThreadId)
+        throw new WorkflowLightConflict("Original Codex Thread is unavailable; do not create another.");
+      const created = await store.appendUserWithReplies({
+        conversationId: conversation.id,
+        content: attempt.prompt,
+        requestId: continuation?.requestId ?? attempt.id,
+        botIds: [attempt.bot.id],
+        attachments: continuation?.attachments,
+      });
+      if (!created.created || created.replies.length !== 1)
+        throw new Error("Workflow message already reserved or invalid.");
+      const reply = created.replies[0]!;
+      const reviewer = attempt.kind === "reviewer";
+      await (reviewer ? store.workflow.attachReviewReply : store.workflow.attachReply)(
+        attempt.id,
+        conversation.id,
+        reply.id,
+      );
+      botRuntime.schedule(conversation, attempt.bot, created.message, reply, {
+        expectedThreadId: attempt.continuationThreadId,
+        definition: {
+          bot: attempt.bot,
+          preferredSkills: attempt.bot.preferredSkills,
+          preferredPlugins: attempt.bot.preferredPlugins,
+        },
+        beforeTurn: async (threadId) => {
+          if (attempt.continuationThreadId && threadId !== attempt.continuationThreadId)
+            throw new WorkflowLightConflict("Original Codex Thread identity changed.");
+          await verifyWorkflowWorkspace(attempt.workspacePath, attempt.workspaceIdentity);
+          await verifyWorkflowArtifacts(attempt.inputArtifacts);
+          await (reviewer ? store.workflow.markReviewSending : store.workflow.markSending)(
+            attempt.id,
+            threadId,
+          );
+        },
+        started: async (threadId, turnId) => {
+          await (reviewer ? store.workflow.markReviewStarted : store.workflow.markStarted)(
+            attempt.id,
+            threadId,
+            turnId,
+          );
+          if (
+            attempt.taskId &&
+            (await store.workflow.getRun(attempt.runId))?.state === "cancel_requested"
+          ) {
+            // Native ACK can arrive after the user cancelled. Interrupt the original receipt, never start another turn.
+            await appServer?.interruptTurn({ threadId, turnId }).catch(() => undefined);
+          }
+        },
+        terminal: async (threadId, turnId, state) => {
+          if (reviewer) {
+            const next = await store.workflow.finishReview(attempt.id, threadId, turnId, state);
+            if (next) await dispatchWorkflowAttempt(next);
+            void notifyWorkflowState(attempt.runId);
+            return;
+          }
+          await verifyWorkflowWorkspace(attempt.workspacePath, attempt.workspaceIdentity);
+          const files: { artifacts: WorkflowArtifact[]; error?: string } = attempt.collaborative && state === "completed" ? { artifacts: [] } : await workflowResultFiles(
+            attempt.workspacePath,
+            attempt.runId,
+            attempt.id,
+            path,
+            attempt.outputFiles,
+            state,
+          );
+          const next = await store.workflow.finishAttempt(
+            attempt.id,
+            threadId,
+            turnId,
+            state,
+            files.artifacts,
+            files.error,
+          );
+          if (next) await dispatchWorkflowAttempt(next);
+          void notifyWorkflowState(attempt.runId);
+        },
+        settled: async () => {
+          await (reviewer ? store.workflow.settleReview : store.workflow.settleAttempt)(attempt.id);
+          void notifyWorkflowState(attempt.runId);
+        },
+      });
+      return created;
+    } catch (error) {
+      await (
+        attempt.kind === "reviewer" ? store.workflow.settleReview : store.workflow.settleAttempt
+      )(attempt.id, errorMessage(error));
+      void notifyWorkflowState(attempt.runId);
+    }
+  }
+  type ScriptReceipt = Awaited<ReturnType<Awaited<typeof botStore>["workflow"]["approveScript"]>>;
+  async function dispatchWorkflowScript(receipt: ScriptReceipt) {
+    const store = await botStore;
+    try {
+      if (!appServer) throw Error("Codex App Server unavailable");
+      await verifyWorkflowWorkspace(receipt.workspacePath, receipt.workspaceIdentity);
+      await verifyWorkflowArtifacts(receipt.inputArtifacts);
+      const cwd = await canonicalBotWorkspacePath(receipt.workspacePath);
+      const result = await appServer.executeCommand({
+        command: receipt.script.command,
+        cwd,
+        processId: receipt.processId,
+        timeoutMs: receipt.script.timeoutMs,
+        outputBytesCap: 1024 * 1024,
+        sandboxPolicy: {
+          type: "workspaceWrite",
+          writableRoots: [cwd],
+          readOnlyAccess: { type: "fullAccess" },
+          networkAccess: false,
+          excludeTmpdirEnvVar: false,
+          excludeSlashTmp: false,
+        },
+        env: { WORKFLOW_INPUT_MANIFEST: JSON.stringify(receipt.inputArtifacts) },
+      });
+      await verifyWorkflowWorkspace(receipt.workspacePath, receipt.workspaceIdentity);
+      const files = await workflowResultFiles(
+        receipt.workspacePath,
+        receipt.runId,
+        receipt.id,
+        cwd,
+        receipt.outputFiles,
+        result.exitCode === 0 ? "completed" : "failed",
+      );
+      const next = await store.workflow.finishScript(
+        receipt.id,
+        receipt.processId,
+        result,
+        files.artifacts,
+        files.error,
+      );
+      if (next) await dispatchWorkflowAttempt(next);
+    } catch (error) {
+      await store.workflow.settleAttempt(receipt.id, errorMessage(error));
+    } finally {
+      void notifyWorkflowState(receipt.runId);
+    }
+  }
+  app.post("/v1/workflow/runs/:id/manual", bodyLimit({ maxSize: 18 * 1024 * 1024 }), async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowManualSubmitSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const id = c.req.param("id"),
+        store = await botStore;
+      const receipt = await store.workflow.manualReceipt(
+        id,
+        parsed.data.expectedRevision,
+        parsed.data.attemptId,
+      );
+      if (!parsed.data.text.trim() && !receipt.outputFiles.length)
+        throw new WorkflowLightConflict("Manual stage requires a result note or declared file.");
+      const files = parsed.data.uploads?.length
+        ? await (async () => {
+            try {
+              const dest = await workflowDirectory(receipt.workspacePath, [
+                ".relay",
+                "workflows",
+                id,
+                "artifacts",
+                receipt.id,
+              ]);
+              return {
+                artifacts: await captureManualUploads(
+                  dest,
+                  receipt.outputFiles,
+                  parsed.data.uploads!,
+                ),
+                error: undefined,
+              };
+            } catch (error) {
+              return { artifacts: [], error: errorMessage(error) };
+            }
+          })()
+        : await workflowResultFiles(
+            receipt.workspacePath,
+            id,
+            receipt.id,
+            receipt.workspacePath,
+            receipt.outputFiles,
+            "completed",
+          );
+      if (files.error) throw new WorkflowLightConflict(files.error);
+      const next = await store.workflow.completeManual(
+        id,
+        parsed.data.expectedRevision,
+        receipt.id,
+        parsed.data.text,
+        files.artifacts,
+      );
+      if (next) await dispatchWorkflowAttempt(next);
+      void notifyWorkflowState(id);
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        run: await store.workflow.getRun(id),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.get("/v1/workflow/group-templates", async (c) =>
+    secureJson(c, options.pairing, secureSessionsByTokenHash, {
+      templates: await (await botStore).workflow.listGroupTemplates(),
+    }),
+  );
+  app.get("/v1/workflow/group-templates/:id", async (c) => {
+    const template = await (await botStore).workflow.getGroupTemplate(c.req.param("id"));
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      template ? { template } : apiError("not_found", "Group template not found."),
+      template ? 200 : 404,
+    );
+  });
+  app.post("/v1/workflow/group-templates", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowGroupTemplateCreateSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        { template: await store.workflow.createGroupTemplate(parsed.data) },
+        201,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.put("/v1/workflow/group-templates/:id/draft", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowGroupTemplateEditSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        { template: await store.workflow.editGroupTemplate(c.req.param("id"), parsed.data) },
+        200,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.post("/v1/workflow/group-templates/:id/publish", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightPublishSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        {
+          template: await store.workflow.publishGroupTemplate(
+            c.req.param("id"),
+            parsed.data.expectedRevision,
+          ),
+        },
+        200,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.post("/v1/workflow/group-templates/:id/archive", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightPublishSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        {
+          template: await store.workflow.archiveGroupTemplate(
+            c.req.param("id"),
+            parsed.data.expectedRevision,
+          ),
+        },
+        200,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.post("/v1/workflow/preflight", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowPreflightRequestSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const input = {
+        ...parsed.data,
+        workspacePath: await canonicalBotWorkspacePath(parsed.data.workspacePath),
+      };
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        await (await botStore).workflow.preflight(input),
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.post("/v1/workflow/group-instances", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightRunCreateSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        {
+          conversation: await store.createGroupFromTemplate({
+            ...parsed.data,
+            workspacePath: await canonicalBotWorkspacePath(parsed.data.workspacePath),
+          }),
+        },
+        201,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+  app.get("/v1/workflow/bots/:id/template-references", async (c) =>
+    secureJson(c, options.pairing, secureSessionsByTokenHash, {
+      templates: await (await botStore).workflow.listBotTemplateReferences(c.req.param("id")),
+    }),
+  );
+  app.get("/v1/workflow/templates", async (c) =>
+    secureJson(c, options.pairing, secureSessionsByTokenHash, {
+      templates: await (await botStore).workflow.listTemplates(),
+    }),
+  );
+  app.get("/v1/workflow/templates/:id/versions", async (c) => {
+    const w = (await botStore).workflow,
+      id = c.req.param("id");
+    if (!(await w.getTemplate(id)) && !(await w.getGroupTemplate(id)))
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("not_found", "Workflow template not found."),
+        404,
+      );
+    return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+      versions: await w.listTemplateVersions(id),
+    });
+  });
+  app.get("/v1/workflow/templates/:id/versions/:version/instances", async (c) => {
+    const version = Number(c.req.param("version"));
+    if (!Number.isSafeInteger(version) || version < 1)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("invalid_version", "Invalid template version."),
+        400,
+      );
+    const result = await (await botStore).workflow.listVersionInstances(c.req.param("id"), version);
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      result ?? apiError("not_found", "Template version not found."),
+      result ? 200 : 404,
+    );
+  });
+  app.get("/v1/workflow/templates/:id", async (c) => {
+    const template = await (await botStore).workflow.getTemplate(c.req.param("id"));
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      template ? { template } : apiError("not_found", "Workflow template not found."),
+      template ? 200 : 404,
+    );
+  });
+  app.post("/v1/workflow/templates", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightTemplateCreateSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        { template: await (await botStore).workflow.createTemplate(parsed.data) },
+        201,
+      );
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.put("/v1/workflow/templates/:id/draft", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightTemplateEditSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        template: await (await botStore).workflow.editTemplate(c.req.param("id"), parsed.data),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/templates/:id/publish", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightPublishSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        template: await (
+          await botStore
+        ).workflow.publishTemplate(c.req.param("id"), parsed.data.expectedRevision),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/templates/:id/archive", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightPublishSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        template: await (
+          await botStore
+        ).workflow.archiveTemplate(c.req.param("id"), parsed.data.expectedRevision),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  for (const [route, kind] of [
+    ["templates", "pipeline"],
+    ["group-templates", "group"],
+  ] as const) {
+    app.post("/v1/workflow/" + route + "/:id/delete-draft", async (c) => {
+      const parsed = await parseRequestJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        WorkflowLightPublishSchema,
+      );
+      if (!parsed.success)
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          validationError(parsed.error),
+          400,
+        );
+      try {
+        await (
+          await botStore
+        ).workflow.deleteDraftTemplate(c.req.param("id")!, parsed.data.expectedRevision, kind);
+        return secureJson(c, options.pairing, secureSessionsByTokenHash, { deleted: true }, 200);
+      } catch (error) {
+        if (!(error instanceof WorkflowLightConflict)) throw error;
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("workflow_conflict", errorMessage(error)),
+          409,
+        );
+      }
+    });
+  }
+  app.get("/v1/workflow/runs/:id/revision-preview/:stageId", async (c) => {
+    try {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        await (await botStore).workflow.previewRevision(c.req.param("id"), c.req.param("stageId")),
+      );
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/runs/:id/revise", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowRevisionApplySchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      if (!appServer) throw new WorkflowLightConflict("Codex App Server unavailable.");
+      const id = c.req.param("id"),
+        w = (await botStore).workflow;
+      const next = await w.applyRevision(
+        id,
+        parsed.data.stageId,
+        parsed.data.expectedRevision,
+        parsed.data.note,
+      );
+      if (next) await dispatchWorkflowAttempt(next);
+      void notifyWorkflowState(id);
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, { run: await w.getRun(id) });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.get("/v1/workflow/runs/:id/events", async (c) => {
+    const cursor = c.req.query("before");
+    const before = cursor === undefined ? undefined : Number(cursor);
+    if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("invalid_cursor", "Invalid event cursor."),
+        400,
+      );
+    const result = await (await botStore).workflow.listRunEvents(c.req.param("id"), before);
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      result ?? apiError("not_found", "Workflow run not found."),
+      result ? 200 : 404,
+    );
+  });
+  app.patch("/v1/workflow/runs/:id/metadata", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowRunMetadataSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        run: await (
+          await botStore
+        ).workflow.updateRunMetadata(
+          c.req.param("id"),
+          parsed.data.expectedRevision,
+          parsed.data.name,
+          parsed.data.description,
+        ),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/runs/:id/archive", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowRunArchiveSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        run: await (
+          await botStore
+        ).workflow.setRunArchived(
+          c.req.param("id"),
+          parsed.data.expectedRevision,
+          parsed.data.archive,
+        ),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/runs/:id/actions", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightDraftCancelSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      const id = c.req.param("id");
+      const action = parsed.data.action,
+        revision = parsed.data.expectedRevision;
+      if (action === "cancel") {
+        const receipt = await store.workflow.cancelRun(id, revision, !!appServer);
+        if (receipt && appServer) {
+          try {
+            if (receipt.kind === "script") await appServer.terminateCommand(receipt.processId);
+            else if (receipt.kind === "fanout") {
+              const outcomes = await Promise.allSettled(
+                receipt.receipts.map((r) =>
+                  appServer.interruptTurn({ threadId: r.threadId, turnId: r.turnId }),
+                ),
+              );
+              if (outcomes.some((r) => r.status === "rejected"))
+                throw Error(
+                  "Some native task interrupts remain unconfirmed; reconcile exact receipts.",
+                );
+            } else
+              await appServer.interruptTurn({ threadId: receipt.threadId, turnId: receipt.turnId });
+          } catch (error) {
+            if ((await store.workflow.getRun(id))?.state !== "cancelled")
+              throw new WorkflowLightConflict(
+                "Cancellation requested; native interrupt outcome is unknown. " +
+                  errorMessage(error),
+              );
+          }
+        }
+      } else if (action === "execute-script") {
+        if (!appServer) throw new WorkflowLightConflict("Codex App Server unavailable.");
+        const receipt = await store.workflow.approveScript(id, revision);
+        void dispatchWorkflowScript(receipt);
+      } else if (action === "rework-task") {
+        if (!appServer || !parsed.data.taskId)
+          throw new WorkflowLightConflict("Select an accepted task to rework.");
+        const next = await store.workflow.reworkAcceptedFanoutTask(
+          id,
+          parsed.data.taskId,
+          revision,
+        );
+        if (next) await dispatchWorkflowAttempt(next);
+      } else if (action === "retry-task") {
+        if (!appServer || !parsed.data.taskId)
+          throw new WorkflowLightConflict("Select the specific task to retry.");
+        const next = await store.workflow.retryFanoutTask(id, parsed.data.taskId, revision);
+        if (next) await dispatchWorkflowAttempt(next);
+      } else if (action === "pause") await store.workflow.pauseRun(id, revision);
+      else if (action === "reconcile") {
+        if (!appServer) throw new WorkflowLightConflict("Codex App Server is unavailable.");
+        const receipt = await store.workflow.reconciliationReceipt(
+          id,
+          revision,
+          parsed.data.taskId,
+        );
+        const thread = await appServer.readThread(receipt.threadId, { includeTurns: true });
+        const turn = thread.turns?.find((t) => t.id === receipt.turnId);
+        if (!turn || !["completed", "failed", "interrupted"].includes(turnState(turn)))
+          throw new WorkflowLightConflict(
+            "Original native Turn is not yet terminal. No new execution was submitted.",
+          );
+        let next: WorkflowReservation | undefined;
+        if (receipt.kind === "reviewer") {
+          next = await store.workflow.reconcileReview(
+            id,
+            revision,
+            receipt,
+            turnState(turn),
+            finalText(turn) || turn.error?.message || "",
+          );
+        } else {
+          const files = await workflowResultFiles(
+            receipt.workspacePath,
+            id,
+            receipt.id,
+            receipt.sourcePath,
+            receipt.outputFiles,
+            turnState(turn),
+          );
+          next = await store.workflow.reconcileAttempt(
+            id,
+            revision,
+            receipt,
+            turnState(turn),
+            finalText(turn) || turn.error?.message || "",
+            files.artifacts,
+            files.error,
+          );
+        }
+        if (next) await dispatchWorkflowAttempt(next);
+      } else {
+        if (!appServer)
+          return secureJson(
+            c,
+            options.pairing,
+            secureSessionsByTokenHash,
+            apiError("workflow_unavailable", "Codex App Server is unavailable."),
+            409,
+          );
+        const reservation =
+          action === "start"
+            ? await store.workflow.startRun(id, revision)
+            : action === "resume"
+              ? await store.workflow.resumeRun(id, revision)
+              : await store.workflow.retryStage(id, revision);
+        if (reservation) await dispatchWorkflowAttempt(reservation);
+      }
+      void notifyWorkflowState(id);
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        run: await store.workflow.getRun(id),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/runs/:id/decisions", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightDecisionSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      const store = await botStore;
+      const id = c.req.param("id");
+      const next = await store.workflow.decide(id, parsed.data);
+      if (next) await dispatchWorkflowAttempt(next);
+      void notifyWorkflowState(id);
+      return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+        run: await store.workflow.getRun(id),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.get("/v1/workflow/attempts/:id/artifacts/:index", async (c) => {
+    try {
+      const index = Number(c.req.param("index"));
+      if (!Number.isInteger(index) || index < 0)
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("not_found", "Artifact not found."),
+          404,
+        );
+      const artifact = await (await botStore).workflow.getArtifact(c.req.param("id"), index);
+      if (!artifact)
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("not_found", "Artifact not found."),
+          404,
+        );
+      let preview: string | null = null;
+      if (artifact.size <= 256 * 1024) {
+        const bytes = await readFile(artifact.snapshotPath);
+        if (createHash("sha256").update(bytes).digest("hex") !== artifact.sha256)
+          throw new WorkflowLightConflict("Artifact snapshot changed.");
+        if (!bytes.includes(0)) {
+          try {
+            preview = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          } catch {
+            /* binary file */
+          }
+        }
+      }
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        WorkflowArtifactPreviewSchema.parse({ artifact, preview }),
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("artifact_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/attempts/:id/supplement", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowSupplementSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    const id = c.req.param("id"),
+      input = parsed.data,
+      store = await botStore;
+    try {
+      if (!appServer || typeof appServer.steerTurn !== "function")
+        throw new WorkflowLightConflict("Native Codex supplemental instructions are unavailable.");
+      const receipt = await store.workflow.reserveSupplement(id, input);
+      if (!receipt.created)
+        return secureJson(c, options.pairing, secureSessionsByTokenHash, {
+          status: receipt.status,
+        });
+      try {
+        const accepted = await appServer.steerTurn({
+          threadId: receipt.threadId,
+          expectedTurnId: receipt.turnId,
+          clientUserMessageId: input.requestId,
+          input: [{ type: "text", text: input.text, text_elements: [] }],
+        });
+        if (accepted.turnId !== receipt.turnId) throw new Error("Native Turn receipt mismatch.");
+        // Only mirror a native-confirmed user message. No new reply, Thread or Turn.
+        await store.appendUserWithReplies({
+          conversationId: input.conversationId,
+          content: input.text,
+          requestId: "workflow-supplement:" + input.requestId,
+          botIds: [],
+        });
+        await store.workflow.finishSupplement(id, input.requestId, "accepted");
+        return secureJson(c, options.pairing, secureSessionsByTokenHash, { status: "accepted" });
+      } catch {
+        // A lost response is ambiguous. Never replay an unconfirmed steer.
+        await store.workflow.finishSupplement(id, input.requestId, "unknown");
+        return secureJson(c, options.pairing, secureSessionsByTokenHash, { status: "unknown" });
+      }
+    } catch (error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
+  });
+  app.post("/v1/workflow/attempts/:id/collaboration-material", async (c) => {
+    const parsed = await parseRequestJson(c,options.pairing,secureSessionsByTokenHash,WorkflowCollaborationMaterialSchema);
+    if (!parsed.success) return secureJson(c,options.pairing,secureSessionsByTokenHash,validationError(parsed.error),400);
+    const id=c.req.param("id"), input=parsed.data,store=await botStore;
+    try {
+      const conversation=await store.getConversation(input.conversationId);
+      if (conversation?.workflow?.attemptId!==id) throw new WorkflowLightConflict("Wrong workflow conversation.");
+      const previous=await store.getMessageByRequestId(conversation.id,input.requestId);
+      if (previous) return secureJson(c,options.pairing,secureSessionsByTokenHash,{ok:true});
+      const reservation=await store.workflow.reserveCollaborativeTurn(conversation.id,"Please read this additional source material and continue the current discussion.",{
+        attemptId:id,expectedTurnId:input.expectedTurnId,
+        capture:async(root,runId)=>{
+          const dest=await workflowDirectory(root,[".relay","workflows",runId,"materials",id]);
+          return captureManualUploads(dest,[input.upload.path],[input.upload]);
+        },
+      });
+      const result=await dispatchWorkflowAttempt(reservation,{requestId:input.requestId});
+      if (!result) throw new WorkflowLightConflict("Material could not be dispatched; check instance status.");
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,{ok:true});
+    } catch(error) {
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,apiError("workflow_conflict",errorMessage(error)),409);
+    }
+  });
+  app.post("/v1/workflow/attempts/:id/submit-collaboration", async (c) => {
+    const parsed = await parseRequestJson(c, options.pairing, secureSessionsByTokenHash, WorkflowCollaborationSubmitSchema);
+    if (!parsed.success) return secureJson(c, options.pairing, secureSessionsByTokenHash, validationError(parsed.error),400);
+    const id=c.req.param("id"), store=await botStore;
+    try {
+      const conversation=await store.getConversation(parsed.data.conversationId);
+      if (conversation?.workflow?.attemptId!==id) throw new WorkflowLightConflict("Wrong workflow conversation.");
+      const next=await store.workflow.submitCollaboration(id,conversation.id,parsed.data.expectedTurnId,
+        ({root,runId,sourcePath,outputFiles})=>workflowResultFiles(root,runId,id,sourcePath,outputFiles,"completed"));
+      if (next) await dispatchWorkflowAttempt(next);
+      void notifyWorkflowState(conversation.workflow.runId);
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,{ok:true});
+    } catch(error) {
+      if (!(error instanceof WorkflowLightConflict)) throw error;
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,apiError("workflow_conflict",errorMessage(error)),409);
+    }
+  });
+  app.get("/v1/workflow/stages/:id/attempts", async (c) => {
+    const attempts = await (await botStore).workflow.listAttempts(c.req.param("id"));
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      attempts ? { attempts } : apiError("not_found", "Workflow stage not found."),
+      attempts ? 200 : 404,
+    );
+  });
+  app.get("/v1/workflow/runs", async (c) =>
+    secureJson(c, options.pairing, secureSessionsByTokenHash, {
+      runs: await (await botStore).workflow.listRuns(),
+    }),
+  );
+  app.get("/v1/workflow/runs/:id", async (c) => {
+    const run = await (await botStore).workflow.getRun(c.req.param("id"));
+    return secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      run ? { run } : apiError("not_found", "Workflow run not found."),
+      run ? 200 : 404,
+    );
+  });
+  app.post("/v1/workflow/runs", async (c) => {
+    const parsed = await parseRequestJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      WorkflowLightRunCreateSchema,
+    );
+    if (!parsed.success)
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        validationError(parsed.error),
+        400,
+      );
+    try {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        {
+          run: await (
+            await botStore
+          ).workflow.createRun({
+            ...parsed.data,
+            workspacePath: await canonicalBotWorkspacePath(parsed.data.workspacePath),
+          }),
+        },
+        201,
+      );
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        error instanceof WorkflowLightConflict ? 409 : 400,
+      );
+    }
+  });
+
+  app.get("/v1/session-bindings", async (c) =>
+    secureJson(
+      c,
+      options.pairing,
+      secureSessionsByTokenHash,
+      BotSessionBindingsResponseSchema.parse({
+        sessions: await (await botStore).listSessionBindings(),
+      }),
+    ),
+  );
   app.get("/v1/bot-conversations", async (c) =>
     secureJson(
       c,
@@ -1137,7 +2573,12 @@ export function createApp(options: AppOptions = {}) {
     try {
       const input =
         parsed.data.kind === "direct"
-          ? { ...parsed.data, workspacePath: await canonicalBotWorkspacePath(workspacePath) }
+          ? {
+              ...parsed.data,
+              workspacePath: await canonicalBotWorkspacePath(
+                parsed.data.workspacePath ?? workspacePath,
+              ),
+            }
           : {
               ...parsed.data,
               workspacePath: await canonicalBotWorkspacePath(parsed.data.workspacePath),
@@ -1404,8 +2845,11 @@ export function createApp(options: AppOptions = {}) {
         c,
         options.pairing,
         secureSessionsByTokenHash,
-        apiError("invalid_conversation", errorMessage(error)),
-        400,
+        apiError(
+          error instanceof WorkflowLightConflict ? "workflow_conflict" : "invalid_conversation",
+          errorMessage(error),
+        ),
+        error instanceof WorkflowLightConflict ? 409 : 400,
       );
     }
   });
@@ -1507,8 +2951,23 @@ export function createApp(options: AppOptions = {}) {
           replies: await store.listReplies(previous.id),
         }),
       );
+    if (conversation.workflow && !conversation.workflow.collaborationTurnId)
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,apiError("workflow_owned","Use the Workflow controls for this session."),409);
+    if (conversation.workflow && (parsed.data.skills?.length || parsed.data.mentionBotIds?.length))
+      return secureJson(c,options.pairing,secureSessionsByTokenHash,apiError("workflow_owned","Collaborative stages use their frozen BOT settings."),409);
+    try {
+      await store.verifyGroupWorkspace(conversation.id);
+    } catch (error) {
+      return secureJson(
+        c,
+        options.pairing,
+        secureSessionsByTokenHash,
+        apiError("workflow_conflict", errorMessage(error)),
+        409,
+      );
+    }
     const members = (await Promise.all(conversation.botIds.map((id) => store.getBot(id)))).filter(
-      (bot): bot is NonNullable<typeof bot> => Boolean(bot),
+      (bot): bot is NonNullable<typeof bot> => Boolean(bot && !bot.archivedAt),
     );
     if (members.length === 0)
       return secureJson(
@@ -1621,6 +3080,17 @@ export function createApp(options: AppOptions = {}) {
         }
       }
     }
+    if (conversation.workflow) {
+      try {
+        const reservation=await store.workflow.reserveCollaborativeTurn(conversation.id,parsed.data.text);
+        const result=await dispatchWorkflowAttempt(reservation,{requestId:parsed.data.requestId,attachments});
+        if (!result) throw new WorkflowLightConflict("Collaborative message could not be dispatched; check instance status.");
+        return secureJson(c,options.pairing,secureSessionsByTokenHash,SendBotMessageResponseSchema.parse({message:result.message,replies:result.replies}),201);
+      } catch(error) {
+        if (!(error instanceof WorkflowLightConflict)) throw error;
+        return secureJson(c,options.pairing,secureSessionsByTokenHash,apiError("workflow_conflict",errorMessage(error)),409);
+      }
+    }
     let created;
     try {
       created = await store.appendUserWithReplies({
@@ -1633,6 +3103,14 @@ export function createApp(options: AppOptions = {}) {
       });
     } catch (error) {
       const duplicate = await store.getMessageByRequestId(conversation.id, parsed.data.requestId);
+      if (!duplicate && error instanceof BotArchivedError)
+        return secureJson(
+          c,
+          options.pairing,
+          secureSessionsByTokenHash,
+          apiError("no_bot", errorMessage(error)),
+          409,
+        );
       if (!duplicate) throw error;
       return secureJson(
         c,
@@ -2115,6 +3593,7 @@ export function createApp(options: AppOptions = {}) {
         ? {
             actionRequired: subscription.actionRequired,
             includeRemainingUsage: subscription.includeRemainingUsage,
+            ...(subscription.workflowUpdates === true ? { workflowUpdates: true } : {}),
             turnTerminal: subscription.turnTerminal,
           }
         : defaultPushNotificationPreferences(),
@@ -2171,11 +3650,18 @@ export function createApp(options: AppOptions = {}) {
       clientSessionId,
       expoPushToken: parsed.data.expoPushToken,
       includeRemainingUsage: parsed.data.preferences.includeRemainingUsage,
+      workflowUpdates: parsed.data.preferences.workflowUpdates,
       platform: parsed.data.platform,
       turnTerminal: parsed.data.preferences.turnTerminal,
     });
     const response = PushNotificationSettingsResponseSchema.parse({
-      preferences: parsed.data.preferences,
+      preferences: {
+        ...parsed.data.preferences,
+        ...((await options.pairing.sessions.getPushNotificationSubscription(clientSessionId))
+          ?.workflowUpdates === true
+          ? { workflowUpdates: true }
+          : {}),
+      },
       registered: true,
     });
     return secureJson(c, options.pairing, secureSessionsByTokenHash, response);
@@ -2768,76 +4254,89 @@ export function createApp(options: AppOptions = {}) {
     if (!parsed.success) return reply(apiError("invalid_request", "Invalid file request."), 400);
     const { source, conversationId, messageId, path } = parsed.data;
     try {
-      let workspace: string | undefined;
-      let message: DeliveredFileInput["message"] | undefined;
-      if (source === "bot") {
-        const store = await botStore;
-        const conversation = await store.getConversation(conversationId);
-        const botMessage = await store.getMessage(messageId);
-        if (
-          botMessage?.conversationId === conversationId &&
-          botMessage.sender === "bot" &&
-          botMessage.status === "completed" &&
-          !botMessage.activity
-        ) {
-          workspace = conversation?.workspacePath;
-          message = { ...botMessage, role: "assistant" };
-        }
+      let file: Pick<DeliveredFileInput, "workspace" | "staging" | "path">;
+      let metadata: DeliveredFileMetadata;
+      if (source === "artifact") {
+        const index = Number(messageId);
+        if (!Number.isInteger(index) || index < 0)
+          return reply(apiError("file_unavailable", "Artifact not found."), 404);
+        const artifact = await (await botStore).workflow.getArtifact(conversationId, index);
+        if (!artifact || artifact.path !== path)
+          return reply(apiError("file_unavailable", "Artifact not found."), 404);
+        file = { workspace: dirname(artifact.snapshotPath), path: basename(artifact.snapshotPath) };
+        metadata = await registeredArtifactMetadata(file, artifact);
       } else {
-        workspace = threads.get(conversationId)?.cwd;
-        let threadMessage = messagesByThreadId
-          .get(conversationId)
-          ?.find((candidate) => candidate.id === messageId);
-        if ((!workspace || !threadMessage || threadMessage.state === "streaming") && appServer) {
-          const rolloutOffset = /^rollout:byte:(\d+):assistant$/.exec(messageId)?.[1];
-          const thread = await appServer.readThread(conversationId, {
-            includeTurns: !rolloutOffset,
-          });
-          if (thread.id === conversationId) {
-            workspace = thread.cwd;
-            if (
-              rolloutOffset &&
-              thread.path?.endsWith(".jsonl") &&
-              !isPaginatedRolloutFile(thread.path)
-            ) {
-              const line = await readRolloutHistoryLine(thread.path, Number(rolloutOffset));
-              if (line) {
-                const candidate = rolloutRecordMessage(
-                  conversationId,
-                  JSON.parse(line),
-                  `rollout:byte:${rolloutOffset}`,
-                  workspace,
+        let workspace: string | undefined;
+        let message: DeliveredFileInput["message"] | undefined;
+        if (source === "bot") {
+          const store = await botStore;
+          const conversation = await store.getConversation(conversationId);
+          const botMessage = await store.getMessage(messageId);
+          if (
+            botMessage?.conversationId === conversationId &&
+            botMessage.sender === "bot" &&
+            botMessage.status === "completed" &&
+            !botMessage.activity
+          ) {
+            workspace = conversation?.workspacePath;
+            message = { ...botMessage, role: "assistant" };
+          }
+        } else {
+          workspace = threads.get(conversationId)?.cwd;
+          let threadMessage = messagesByThreadId
+            .get(conversationId)
+            ?.find((candidate) => candidate.id === messageId);
+          if ((!workspace || !threadMessage || threadMessage.state === "streaming") && appServer) {
+            const rolloutOffset = /^rollout:byte:(\d+):assistant$/.exec(messageId)?.[1];
+            const thread = await appServer.readThread(conversationId, {
+              includeTurns: !rolloutOffset,
+            });
+            if (thread.id === conversationId) {
+              workspace = thread.cwd;
+              if (
+                rolloutOffset &&
+                thread.path?.endsWith(".jsonl") &&
+                !isPaginatedRolloutFile(thread.path)
+              ) {
+                const line = await readRolloutHistoryLine(thread.path, Number(rolloutOffset));
+                if (line) {
+                  const candidate = rolloutRecordMessage(
+                    conversationId,
+                    JSON.parse(line),
+                    `rollout:byte:${rolloutOffset}`,
+                    workspace,
+                  );
+                  threadMessage = candidate?.id === messageId ? candidate : undefined;
+                }
+              } else {
+                threadMessage = mapAppServerMessages(thread).find(
+                  (candidate) => candidate.id === messageId,
                 );
-                threadMessage = candidate?.id === messageId ? candidate : undefined;
+                const turn = thread.turns?.find(
+                  (candidate) => candidate.id === threadMessage?.turnId,
+                );
+                if (turn && mapAppServerTurnStatusState(turn.status) !== "completed")
+                  threadMessage = undefined;
               }
-            } else {
-              threadMessage = mapAppServerMessages(thread).find(
-                (candidate) => candidate.id === messageId,
-              );
-              const turn = thread.turns?.find(
-                (candidate) => candidate.id === threadMessage?.turnId,
-              );
-              if (turn && mapAppServerTurnStatusState(turn.status) !== "completed")
-                threadMessage = undefined;
             }
           }
+          if (
+            threadMessage?.threadId === conversationId &&
+            threadMessage.role === "assistant" &&
+            threadMessage.kind === "chat" &&
+            (!threadMessage.state || threadMessage.state === "completed")
+          )
+            message = threadMessage;
         }
-        if (
-          threadMessage?.threadId === conversationId &&
-          threadMessage.role === "assistant" &&
-          threadMessage.kind === "chat" &&
-          (!threadMessage.state || threadMessage.state === "completed")
-        )
-          message = threadMessage;
+        if (!workspace || !message) {
+          return reply(
+            apiError("file_unavailable", "The completed file message was not found."),
+            404,
+          );
+        }
+        file = { workspace, path, staging: codexRelayDataPath("deliveries") };
+        metadata = await deliveredFileMetadata({ ...file, message });
       }
-      if (!workspace || !message) {
-        return reply(
-          apiError("file_unavailable", "The completed file message was not found."),
-          404,
-        );
-      }
-      const file = { workspace, path, staging: codexRelayDataPath("deliveries") };
-      const metadata = await deliveredFileMetadata({ ...file, message });
       const downloadId = randomUUID();
       const response = MessageFileResponseSchema.parse({ ...metadata, downloadId });
       const now = Date.now();
@@ -3280,6 +4779,7 @@ export function createApp(options: AppOptions = {}) {
     if (appServer) {
       try {
         await appServer.archiveThread({ threadId });
+        freshAppServerThreadIds.delete(threadId);
         threads.delete(threadId);
         messagesByThreadId.delete(threadId);
         activeAppServerTurnIdsByThreadId.delete(threadId);
@@ -3815,6 +5315,20 @@ export function createApp(options: AppOptions = {}) {
       } catch (error) {
         const message = errorMessage(error);
         const unsupported = /method (?:not found|not supported)|unknown method/i.test(message);
+        // Codex may reject thread/turns/list before the first user message.
+        // Never hide an old or in-flight thread's missing history.
+        if (
+          !historyPage.cursor &&
+          freshAppServerThreadIds.has(threadId) &&
+          knownThread?.messageCount === 0 &&
+          !wasKnownRunning &&
+          messagesByThreadId.get(threadId)?.length === 0 &&
+          (message ===
+            `invalid paginated history lineage for ${threadId}: missing source rollout` ||
+            isUnmaterializedAppServerThreadError(error))
+        ) {
+          return respondWithDetail({ thread: knownThread, messages: [], pendingInputRequests: [] });
+        }
         if (!unsupported || historyPage.cursor) {
           return secureJson(
             c,
@@ -4417,6 +5931,7 @@ export function createApp(options: AppOptions = {}) {
     const prompt = runOptions.prompt;
 
     if (!prompt) {
+      if (appServer) freshAppServerThreadIds.add(threadId);
       const response: CreateThreadResponse = {
         thread: threads.get(threadId)!,
         messages: messagesByThreadId.get(threadId) ?? [],
@@ -4486,6 +6001,7 @@ export function createApp(options: AppOptions = {}) {
     );
     const skills = runOptions.skills ?? [];
     const prompt = runOptions.prompt;
+    if (prompt) freshAppServerThreadIds.delete(threadId);
     const response = await runPromptBuffered({
       codex,
       liveThreads,
@@ -4843,6 +6359,7 @@ export function createApp(options: AppOptions = {}) {
       await preferences.read(knownThread.cwd ?? workspacePath),
       parsed.data,
     );
+    if (runOptions.prompt) freshAppServerThreadIds.delete(threadId);
     relayDebugLog("thread.stream.accepted", {
       hasPrompt: Boolean(runOptions.prompt),
       source: knownThread.source,
@@ -8227,7 +9744,10 @@ function webPreviewCandidatePorts() {
 }
 
 function readCollaborationModeTemplate(name: (typeof collaborationModeTemplateNames)[number]) {
-  return readFileSync(new URL(`./collaboration-mode-templates/${name}.md`, import.meta.url), "utf8")
+  return readFileSync(
+    new NodeURL(`./collaboration-mode-templates/${name}.md`, import.meta.url),
+    "utf8",
+  )
     .replaceAll("{{KNOWN_MODE_NAMES}}", knownCollaborationModeNames)
     .trim();
 }
@@ -10266,7 +11786,10 @@ function observeAppServerPushNotifications(
     }
     dispatchedEventIds.add(eventId);
   };
-  const dispatch = (event: PushNotificationEvent, eventId: string) => {
+  const dispatch = (
+    event: Exclude<PushNotificationEvent, { intent: "workflow_update" }>,
+    eventId: string,
+  ) => {
     if (dispatchedEventIds.has(eventId)) {
       return;
     }

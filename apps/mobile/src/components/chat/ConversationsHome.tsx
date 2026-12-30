@@ -1,3 +1,4 @@
+import { appLocale, isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useSelector } from "@legendapp/state/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,11 @@ import { Text } from "@/components/ui/text";
 import { ThemedText } from "@/components/themed-text";
 import { HoverablePressable } from "@/components/ui/hoverable-pressable";
 import { useTheme } from "@/hooks/use-theme";
-import { hasCodexRelaySession } from "@/lib/codex-relay-api";
+import {
+  hasCodexRelaySession,
+  getCodexRelayCacheIdentity,
+  listBotSessionBindings as rawListBotSessionBindings,
+} from "@/lib/codex-relay-api";
 import { hapticLightImpact, hapticSelection, hapticSuccess } from "@/lib/haptics";
 import {
   archiveThreadServerState as rawArchiveThreadServerState,
@@ -53,15 +58,27 @@ import {
   type ConversationsGroupingMode,
 } from "@/state/conversations-view-store";
 
+import {
+  mergeSessionList,
+  filterSessionList,
+  sessionAssociationOptions,
+  sessionBindingLabel,
+  sessionGateLabel,
+  sessionProjectPath,
+  type SessionListItem,
+  type SessionOriginFilter,
+} from "./session-list-model";
+
 type Period = "pinned" | "today" | "yesterday" | "week" | "month" | "earlier";
 type GroupingMode = ConversationsGroupingMode;
-type ThreadSection = { key: string; title: string; data: ThreadSummary[] };
-type ThreadGlyph = "agentAtom" | "branch" | "file" | "folder" | "terminal";
+type ThreadSection = { key: string; title: string; data: SessionListItem[] };
+type ThreadGlyph = "agentAtom" | "branch" | "file" | "folder" | "terminal" | "bot" | "workflow";
 
 export type ConversationsHomeProps = {
   variant?: "screen" | "sidebar";
   selectedThreadId?: string;
   onSelectThread?: (thread: ThreadSummary) => void;
+  onSelectSession?: (thread: SessionListItem) => void;
   onCreateNewChat?: () => void;
 };
 
@@ -69,6 +86,7 @@ export function ConversationsHome({
   variant = "screen",
   selectedThreadId,
   onSelectThread,
+  onSelectSession,
   onCreateNewChat,
 }: ConversationsHomeProps = {}) {
   const {
@@ -77,12 +95,14 @@ export function ConversationsHome({
     fetchThreadsState,
     regenerateThreadTitleServerState,
     renameThreadServerState,
+    listBotSessionBindings,
   } = useComputerOperations({
     archiveThreadServerState: rawArchiveThreadServerState,
     fetchOlderThreadsState: rawFetchOlderThreadsState,
     fetchThreadsState: rawFetchThreadsState,
     regenerateThreadTitleServerState: rawRegenerateThreadTitleServerState,
     renameThreadServerState: rawRenameThreadServerState,
+    listBotSessionBindings: rawListBotSessionBindings,
   });
 
   const queryClient = useQueryClient();
@@ -92,6 +112,10 @@ export function ConversationsHome({
   const pinnedThreadIds = useSelector(() => pinnedThreadStore$.threadIds.get());
   const cachedThreadIds = useSelector(() => chatStore$.threadIds.get());
   const cachedThreadsById = useSelector(() => chatStore$.threadsById.get());
+  const [originFilter, setOriginFilter] = useState<SessionOriginFilter>("all");
+  const [botFilter, setBotFilter] = useState<string | undefined>();
+  const [workflowFilter, setWorkflowFilter] = useState<string | undefined>();
+  const [associationSheet, setAssociationSheet] = useState<"bot" | "workflow" | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const groupingMode = useSelector(() => {
@@ -220,26 +244,32 @@ export function ConversationsHome({
     );
   }
 
-  const locale = useMemo(() => Intl.DateTimeFormat().resolvedOptions().locale || "en", []);
-  const zh = locale.toLowerCase().startsWith("zh");
+  const locale = appLocale;
+  const zh = isChineseAppLocale;
 
+  const bindings = useQuery({
+    queryKey: ["session-bindings", getCodexRelayCacheIdentity()],
+    queryFn: listBotSessionBindings,
+    enabled: hasPairedSession,
+    refetchInterval: 5000,
+  });
   const threads = useMemo(() => {
-    const serverThreads = threadsQuery.data?.threads;
-    const source =
-      serverThreads ?? cachedThreadIds.map((id) => cachedThreadsById[id]).filter(Boolean);
-    return [...source].sort((a, b) => activityTime(b).getTime() - activityTime(a).getTime());
-  }, [cachedThreadIds, cachedThreadsById, threadsQuery.data?.threads]);
+    const free =
+      threadsQuery.data?.threads ??
+      cachedThreadIds.map((id) => cachedThreadsById[id]).filter(Boolean);
+    return mergeSessionList(free, bindings.data ?? []);
+  }, [cachedThreadIds, cachedThreadsById, threadsQuery.data?.threads, bindings.data]);
+  const filteredThreads = useMemo(
+    () =>
+      filterSessionList(threads, originFilter, searchQuery, {
+        botId: botFilter,
+        workflowId: workflowFilter,
+      }),
+    [threads, originFilter, searchQuery, botFilter, workflowFilter],
+  );
 
-  const filteredThreads = useMemo(() => {
-    const query = searchQuery.trim().toLocaleLowerCase();
-    if (!query) return threads;
-    return threads.filter((thread) =>
-      [thread.title, thread.lastMessagePreview, thread.lastPrompt, thread.cwd]
-        .filter(Boolean)
-        .some((value) => value!.toLocaleLowerCase().includes(query)),
-    );
-  }, [searchQuery, threads]);
-
+  const botOptions = useMemo(() => sessionAssociationOptions(threads, "bot"), [threads]);
+  const workflowOptions = useMemo(() => sessionAssociationOptions(threads, "workflow"), [threads]);
   const sections = useMemo(() => {
     if (groupingMode === "project") return buildProjectSections(filteredThreads, zh);
     return buildTimeSections(filteredThreads, pinnedThreadIds, zh);
@@ -265,8 +295,25 @@ export function ConversationsHome({
     });
   }
 
-  function openThread(thread: ThreadSummary) {
+  function openThread(thread: SessionListItem) {
     hapticSelection();
+    if (onSelectSession) {
+      onSelectSession(thread);
+      return;
+    }
+    if (thread.binding) {
+      const b = thread.binding;
+      router.push({
+        pathname: "/bot-chat/[conversationId]",
+        params: {
+          conversationId: b.conversationId,
+          ...(b.kind === "group"
+            ? { memberBotId: b.botId, memberThreadId: b.threadId ?? undefined }
+            : {}),
+        },
+      });
+      return;
+    }
     setActiveThread(thread.id);
     requestThreadStreamReconnect(thread.id);
     if (onSelectThread) {
@@ -314,6 +361,7 @@ export function ConversationsHome({
     canLoadOlder.current = false;
     olderThreadsMutation.reset();
     void refreshThreadsMutation.mutateAsync().catch(() => undefined);
+    void bindings.refetch();
   }
 
   function loadOlderAtEnd() {
@@ -399,9 +447,105 @@ export function ConversationsHome({
         }
       />
 
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: variant === "sidebar" ? "wrap" : "nowrap",
+          gap: 8,
+          paddingHorizontal: 16,
+          paddingVertical: 7,
+        }}
+      >
+        {(["all", "free", "bot", "workflow"] as const).map((item, i) => (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: originFilter === item }}
+            onPress={() => setOriginFilter(item)}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              borderRadius: 14,
+              backgroundColor: originFilter === item ? theme.backgroundSelected : theme.background,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                color: originFilter === item ? theme.accent : theme.textSecondary,
+              }}
+            >
+              {
+                (zh ? ["全部", "自由会话", "BOT", "Workflow"] : ["All", "Free", "BOT", "Workflow"])[
+                  i
+                ]
+              }
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {botOptions.length || workflowOptions.length || botFilter || workflowFilter ? (
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 8,
+            paddingHorizontal: 16,
+            paddingBottom: 6,
+          }}
+        >
+          {(
+            [
+              ["bot", botOptions, botFilter],
+              ["workflow", workflowOptions, workflowFilter],
+            ] as const
+          ).map(([kind, options, selected]) =>
+            options.length || selected ? (
+              <Pressable
+                key={kind}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  kind === "bot"
+                    ? zh
+                      ? "按 BOT 筛选"
+                      : "Filter by BOT"
+                    : zh
+                      ? "按 Workflow 实例筛选"
+                      : "Filter by Workflow instance"
+                }
+                onPress={() => setAssociationSheet(kind)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 12,
+                  backgroundColor: selected ? theme.backgroundSelected : theme.backgroundElement,
+                }}
+              >
+                <Text
+                  style={{ fontSize: 13, color: selected ? theme.accent : theme.textSecondary }}
+                >
+                  {kind === "bot" ? "BOT" : "Workflow"}:{" "}
+                  {options.find((o) => o.id === selected)?.label ??
+                    (selected ? (zh ? "所选实例" : "Selected") : zh ? "全部" : "All")}{" "}
+                  ▾
+                </Text>
+              </Pressable>
+            ) : null,
+          )}
+        </View>
+      ) : null}
+      {bindings.error ? (
+        <Pressable onPress={() => void bindings.refetch()}>
+          <ThemedText style={styles.paginationText}>
+            {zh
+              ? "BOT/Workflow 会话加载失败，点击重试"
+              : "BOT/Workflow sessions unavailable. Tap to retry."}
+          </ThemedText>
+        </Pressable>
+      ) : null}
       <SectionList
         key={groupingMode}
-        sections={displayedSections as readonly SectionListData<ThreadSummary, ThreadSection>[]}
+        sections={displayedSections as readonly SectionListData<SessionListItem, ThreadSection>[]}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         stickySectionHeadersEnabled={false}
@@ -459,8 +603,8 @@ export function ConversationsHome({
             variant={variant}
             zh={zh}
             onPress={() => openThread(item)}
-            onLongPress={() => openThreadActions(item)}
-            onOpenActions={() => openThreadActions(item)}
+            onLongPress={item.binding ? undefined : () => openThreadActions(item)}
+            onOpenActions={item.binding ? undefined : () => openThreadActions(item)}
           />
         )}
         ListEmptyComponent={
@@ -495,6 +639,45 @@ export function ConversationsHome({
           </Pressable>
         </View>
       ) : null}
+      <AppBottomSheet
+        visible={associationSheet !== null}
+        onClose={() => setAssociationSheet(null)}
+        title={
+          associationSheet === "bot"
+            ? zh
+              ? "筛选 BOT"
+              : "Filter BOT"
+            : zh
+              ? "筛选 Workflow 实例"
+              : "Filter Workflow instance"
+        }
+      >
+        <SheetActionRow
+          icon="search"
+          accessibilityLabel={zh ? "全部" : "All"}
+          title={zh ? "全部" : "All"}
+          selected={associationSheet === "bot" ? !botFilter : !workflowFilter}
+          onPress={() => {
+            if (associationSheet === "bot") setBotFilter(undefined);
+            else setWorkflowFilter(undefined);
+            setAssociationSheet(null);
+          }}
+        />
+        {(associationSheet === "bot" ? botOptions : workflowOptions).map((o) => (
+          <SheetActionRow
+            key={o.id}
+            icon="agentAtom"
+            accessibilityLabel={o.label}
+            title={o.label}
+            selected={(associationSheet === "bot" ? botFilter : workflowFilter) === o.id}
+            onPress={() => {
+              if (associationSheet === "bot") setBotFilter(o.id);
+              else setWorkflowFilter(o.id);
+              setAssociationSheet(null);
+            }}
+          />
+        ))}
+      </AppBottomSheet>
       <AppBottomSheet
         onBack={isRenamingThread ? () => setIsRenamingThread(false) : undefined}
         onClose={closeThreadActions}
@@ -631,19 +814,20 @@ function ThreadRow({
   onLongPress,
   onOpenActions,
 }: {
-  thread: ThreadSummary;
+  thread: SessionListItem;
   pinned: boolean;
   selected?: boolean;
   variant?: "screen" | "sidebar";
   zh: boolean;
   onPress: () => void;
-  onLongPress: () => void;
+  onLongPress?: () => void;
   onOpenActions?: () => void;
 }) {
   const theme = useTheme();
   const preview =
     thread.lastMessagePreview || thread.lastResult || thread.lastPrompt || thread.cwd || "";
   const visual = threadVisual(thread, theme);
+  const gate = sessionGateLabel(thread.binding, zh);
   const isSidebar = variant === "sidebar";
 
   return (
@@ -686,7 +870,8 @@ function ThreadRow({
               numberOfLines={1}
               style={[styles.threadPreview, isSidebar && styles.threadPreviewSidebar]}
             >
-              {preview || (zh ? "暂无消息" : "No messages yet")}
+              {[sessionBindingLabel(thread.binding), preview].filter(Boolean).join(" · ") ||
+                (zh ? "暂无消息" : "No messages yet")}
             </ThemedText>
           </View>
           <View style={styles.threadMeta}>
@@ -708,6 +893,30 @@ function ThreadRow({
                 <ThemedText numberOfLines={1} style={styles.threadDate}>
                   {relativeDate(activityTime(thread), zh)}
                 </ThemedText>
+                {gate ? (
+                  <ThemedText
+                    numberOfLines={1}
+                    style={[
+                      styles.gateBadge,
+                      {
+                        backgroundColor:
+                          gate.tone === "success"
+                            ? theme.successSoft
+                            : gate.tone === "danger"
+                              ? theme.dangerSoft
+                              : theme.backgroundElement,
+                        color:
+                          gate.tone === "success"
+                            ? theme.success
+                            : gate.tone === "danger"
+                              ? theme.danger
+                              : theme.textSecondary,
+                      },
+                    ]}
+                  >
+                    {gate.text}
+                  </ThemedText>
+                ) : null}
                 {pinned ? <Icon name="pin" size={12} tintColor={theme.textMuted} /> : null}
               </>
             )}
@@ -755,7 +964,7 @@ function GroupingButton({
 }
 
 function threadVisual(
-  thread: ThreadSummary,
+  thread: SessionListItem,
   theme: ReturnType<typeof useTheme>,
 ): {
   icon: ThreadGlyph;
@@ -775,6 +984,8 @@ function threadVisual(
     icon = "agentAtom";
   }
 
+  if (thread.binding) icon = thread.binding.origin === "workflow" ? "workflow" : "bot";
+
   let hash = 0;
   for (let index = 0; index < thread.id.length; index += 1) {
     hash = (hash * 31 + thread.id.charCodeAt(index)) >>> 0;
@@ -791,13 +1002,13 @@ function threadVisual(
 }
 
 function buildTimeSections(
-  threads: ThreadSummary[],
+  threads: SessionListItem[],
   pinnedIds: string[],
   zh: boolean,
 ): ThreadSection[] {
   const pinned = threads.filter((thread) => pinnedIds.includes(thread.id));
   const normal = threads.filter((thread) => !pinnedIds.includes(thread.id));
-  const buckets: Record<Exclude<Period, "pinned">, ThreadSummary[]> = {
+  const buckets: Record<Exclude<Period, "pinned">, SessionListItem[]> = {
     today: [],
     yesterday: [],
     week: [],
@@ -822,7 +1033,7 @@ function buildTimeSections(
         month: "This Month",
         earlier: "Earlier",
       };
-  const ordered: [Period, ThreadSummary[]][] = [
+  const ordered: [Period, SessionListItem[]][] = [
     ["pinned", pinned],
     ["today", buckets.today],
     ["yesterday", buckets.yesterday],
@@ -835,12 +1046,21 @@ function buildTimeSections(
     .map(([key, data]) => ({ key, title: labels[key], data }));
 }
 
-function buildProjectSections(threads: ThreadSummary[], zh: boolean): ThreadSection[] {
+function buildProjectSections(threads: SessionListItem[], zh: boolean): ThreadSection[] {
   const groups = new Map<string, ThreadSection>();
 
   for (const thread of threads) {
-    const title = workspaceName(thread.cwd) ?? (zh ? "无项目" : "No Project");
-    const key = thread.cwd ?? title;
+    const projectPath = sessionProjectPath(thread);
+    const title =
+      workspaceName(projectPath) ??
+      (thread.binding?.origin === "workflow"
+        ? zh
+          ? "项目归属待核实"
+          : "Unresolved project"
+        : zh
+          ? "无项目"
+          : "No Project");
+    const key = projectPath ?? title;
     const group = groups.get(key);
     if (group) {
       group.data.push(thread);
@@ -983,6 +1203,13 @@ const styles = StyleSheet.create((theme) => ({
     gap: 3,
   },
   threadDate: { color: theme.textMuted, fontSize: 12.5, flexShrink: 0 },
+  gateBadge: {
+    fontSize: 10.5,
+    fontWeight: "600",
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
   emptyState: { alignItems: "center", justifyContent: "center", paddingTop: 110, gap: 12 },
   emptyIcon: {
     width: 54,

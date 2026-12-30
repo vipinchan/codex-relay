@@ -1,9 +1,13 @@
-import { mkdir, mkdtemp, open, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, symlink, writeFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { deliveredFileMetadata, readDeliveredFileChunk } from "../src/delivered-file.js";
+import {
+  deliveredFileMetadata,
+  readDeliveredFileChunk,
+  registeredArtifactMetadata,
+} from "../src/delivered-file.js";
 
 describe("delivered file authorization and download", () => {
   it("only exposes a file explicitly linked by the selected assistant message", async () => {
@@ -125,4 +129,22 @@ describe("delivered file authorization and download", () => {
       size: 8,
     });
   });
+});
+
+it("reuses the existing chunk ticket with the original artifact filename and exact registered digest", async () => {
+  const workspace = await mkdtemp(join(tmpdir(), "relay-artifact-delivery-"));
+  const path = join(workspace, "0");
+  await writeFile(path, "file bytes");
+  const artifact = {
+    path: "real-report.md",
+    size: 10,
+    sha256: (await import("node:crypto")).createHash("sha256").update("file bytes").digest("hex"),
+    snapshotPath: await realpath(path),
+  };
+  const metadata = await registeredArtifactMetadata({ workspace, path }, artifact);
+  expect(metadata.name).toBe("real-report.md");
+  const chunk = await readDeliveredFileChunk({ workspace, path, metadata, offset: 0 });
+  expect(Buffer.from(chunk.data, "base64").toString()).toBe("file bytes");
+  await writeFile(path, "bad bytes!");
+  await expect(registeredArtifactMetadata({ workspace, path }, artifact)).rejects.toThrow();
 });

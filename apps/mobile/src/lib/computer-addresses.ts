@@ -54,12 +54,14 @@ export async function connectComputerAddress(
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let completed = false;
+    let cancelProbe: (() => void) | undefined;
     try {
       await Promise.race([
         probe(url, controller.signal),
         new Promise<never>((_, reject) => {
-          const cancel = () => reject(new Error("Connection probe cancelled."));
-          controller.signal.addEventListener("abort", cancel, { once: true });
+          cancelProbe = () => reject(new Error("Connection probe cancelled."));
+          controller.signal.addEventListener("abort", cancelProbe, { once: true });
           timer = setTimeout(() => {
             reject(new Error("Connection probe timed out."));
             controller.abort();
@@ -67,12 +69,14 @@ export async function connectComputerAddress(
         }),
       ]);
       assertNotAborted(signal);
+      completed = true;
       return url;
     } catch {
       assertNotAborted(signal);
     } finally {
       clearTimeout(timer);
-      controller.abort();
+      if (cancelProbe) controller.signal.removeEventListener("abort", cancelProbe);
+      if (!completed) controller.abort();
       signal?.removeEventListener("abort", abort);
     }
   }

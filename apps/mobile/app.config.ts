@@ -13,21 +13,25 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
   const androidArch = process.env.CODEX_RELAY_ANDROID_ARCH;
   const androidR8 = process.env.CODEX_RELAY_ANDROID_R8 === "true";
   const releaseChannel = process.env.CODEX_RELAY_RELEASE_CHANNEL;
+  const isolatedTest = process.env.CODEX_RELAY_LIGHT_TEST === "1";
 
   return {
-    name: "Codex Relay",
+    name: isolatedTest ? "Codex Relay Light Test" : "Codex Relay",
     slug: "codex-relay",
     version: process.env.CODEX_RELAY_ANDROID_VERSION ?? "1.5.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
-    scheme: "codex-relay",
+    scheme: isolatedTest ? "codex-relay-light-test" : "codex-relay",
     userInterfaceStyle: "automatic",
     ios: {
       icon: "./assets/images/icon.png",
-      bundleIdentifier: "com.gronstudio.codexrelay",
+      bundleIdentifier: isolatedTest
+        ? "com.gronstudio.codexrelay.lighttest"
+        : "com.gronstudio.codexrelay",
       deploymentTarget: "16.4",
       supportsTablet: true,
       infoPlist: {
+        CFBundleLocalizations: ["zh-Hans", "zh-Hant", "en"],
         NSAppTransportSecurity: {
           NSAllowsArbitraryLoads: true,
           NSAllowsLocalNetworking: true,
@@ -51,11 +55,11 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
       predictiveBackGestureEnabled: false,
-      package: "com.gronstudio.codexrelay",
+      package: isolatedTest ? "com.gronstudio.codexrelay.lighttest" : "com.gronstudio.codexrelay",
       permissions: ["android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"],
     },
     web: {
-      output: "static",
+      output: process.env.CODEX_RELAY_LIGHT_WEB === "1" ? "single" : "static",
       favicon: "./assets/images/favicon.png",
     },
     plugins: [

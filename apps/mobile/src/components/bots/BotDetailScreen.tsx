@@ -1,22 +1,27 @@
+import { BotWorkflowReferences } from "./BotWorkflowReferences";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Bot } from "codex-relay/api-schema";
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
 import { WorkspaceMarkdownPreview } from "@/components/chat/workspace-preview/WorkspaceMarkdownPreview";
 import { Text } from "@/components/ui/text";
 import { Fonts } from "@/constants/theme";
+import { workspaceName } from "@/lib/workspace-name";
 import { useTheme } from "@/hooks/use-theme";
+import { Alert } from "@/lib/platform-alert";
 import {
-  deleteBot as rawDeleteBot,
+  archiveBot as rawArchiveBot,
+  restoreBot as rawRestoreBot,
   getCodexRelayCacheIdentity,
-  listBots as rawListBots,
+  listBotsIncludingArchived as rawListBots,
+  listBotConversations as rawListBotConversations,
 } from "@/lib/codex-relay-api";
 
-import { BotAvatar, BotPage, BotRow, botError, botText } from "./bot-ui";
+import { BotAvatar, BotPage, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
 
 const runtimeLabel = (mode: Bot["runtimeMode"]) =>
   ({
@@ -27,40 +32,56 @@ const runtimeLabel = (mode: Bot["runtimeMode"]) =>
   })[mode];
 
 export function BotDetailScreen({ botId }: { botId: string }) {
-  const { deleteBot, listBots } = useComputerOperations({
-    deleteBot: rawDeleteBot,
+  const { archiveBot, restoreBot, listBots, listBotConversations } = useComputerOperations({
+    archiveBot: rawArchiveBot,
+    restoreBot: rawRestoreBot,
     listBots: rawListBots,
+    listBotConversations: rawListBotConversations,
   });
 
   const theme = useTheme();
   const queryClient = useQueryClient();
   const serverUrl = getCodexRelayCacheIdentity();
-  const botsQuery = useQuery({ queryKey: ["bots", serverUrl], queryFn: listBots });
+  const botsQuery = useQuery({
+    queryKey: ["bots", serverUrl, "including-archived"],
+    queryFn: listBots,
+  });
   const [busy, setBusy] = useState(false);
+  const [referencesOpen, setReferencesOpen] = useState(false);
   const bot = botsQuery.data?.find((item) => item.id === botId);
 
-  function confirmDelete() {
+  const sessionsQuery = useQuery({
+    queryKey: ["bot-conversations", serverUrl],
+    queryFn: listBotConversations,
+    enabled: !!bot,
+  });
+  const independentSessions = (sessionsQuery.data ?? [])
+    .filter((c) => c.kind === "direct" && c.botId === botId && !c.workflow)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  function confirmArchiveState() {
     if (!bot || busy) return;
+    const restoring = Boolean(bot.archivedAt);
     Alert.alert(
-      botText("删除 BOT", "Delete BOT"),
-      botText(
-        "BOT 将从列表移除，历史记录仍由 Relay 保留。",
-        "The BOT leaves the list. Relay retains its history.",
-      ),
+      restoring ? botText("恢复 BOT", "Restore BOT") : botText("归档 BOT", "Archive BOT"),
+      restoring
+        ? botText("恢复后可创建新会话。", "This BOT can create new sessions again.")
+        : botText(
+            "归档后不能创建或继续新任务，已有会话和历史保留。",
+            "New work is disabled while existing sessions and history remain available.",
+          ),
       [
         { text: botText("取消", "Cancel"), style: "cancel" },
         {
-          text: botText("删除", "Delete"),
-          style: "destructive",
+          text: restoring ? botText("恢复", "Restore") : botText("归档", "Archive"),
           onPress: () => {
             void (async () => {
               setBusy(true);
               try {
-                await deleteBot(bot.id);
+                await (restoring ? restoreBot(bot.id) : archiveBot(bot.id));
                 await queryClient.invalidateQueries({ queryKey: ["bots", serverUrl] });
-                router.back();
               } catch (error) {
-                Alert.alert(botText("删除失败", "Could not delete BOT"), botError(error));
+                Alert.alert(botText("操作失败", "Operation failed"), botError(error));
               } finally {
                 setBusy(false);
               }
@@ -75,7 +96,7 @@ export function BotDetailScreen({ botId }: { botId: string }) {
     <BotPage
       title={botText("BOT 详情", "BOT profile")}
       action={
-        bot ? (
+        bot && !bot.archivedAt ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={botText("编辑 BOT", "Edit BOT")}
@@ -109,6 +130,45 @@ export function BotDetailScreen({ botId }: { botId: string }) {
               </Text>
             </View>
           </View>
+          {!bot.archivedAt ? (
+            <BotPrimaryButton
+              label={botText("新建独立会话", "New independent chat")}
+              disabled={busy}
+              onPress={() => router.push({ pathname: "/bot/[botId]/new-chat", params: { botId } })}
+            />
+          ) : null}
+          <Text style={[styles.section, { color: theme.textSecondaryStrong }]}>
+            {botText("历史会话", "Independent sessions")} · {independentSessions.length}
+          </Text>
+          {sessionsQuery.isPending ? <ActivityIndicator color={theme.powerBlue} /> : null}
+          {sessionsQuery.error ? (
+            <Text style={styles.error} onPress={() => void sessionsQuery.refetch()}>
+              {botError(sessionsQuery.error)} · {botText("点击重试", "Tap to retry")}
+            </Text>
+          ) : null}
+          {independentSessions.slice(0, 3).map((c) => (
+            <BotRow
+              key={c.id}
+              title={`${workspaceName(c.workspacePath) ?? botText("工作区", "Workspace")} · ${c.name}`}
+              subtitle={new Date(c.updatedAt).toLocaleString() + " · " + c.workspacePath}
+              onPress={() =>
+                router.push({
+                  pathname: "/bot-chat/[conversationId]",
+                  params: { conversationId: c.id },
+                })
+              }
+            />
+          ))}
+          {!sessionsQuery.isPending && !sessionsQuery.error && !independentSessions.length ? (
+            <Text style={{ color: theme.textSecondary }}>
+              {botText("暂无独立会话", "No independent sessions yet")}
+            </Text>
+          ) : null}
+          <BotRow
+            title={botText("全部历史", "All History")}
+            subtitle={botText("独立及 Workflow 会话", "Independent and Workflow sessions")}
+            onPress={() => router.push({ pathname: "/bot/[botId]/history", params: { botId } })}
+          />
           <Text style={[styles.section, { color: theme.textSecondaryStrong }]}>
             {botText("角色简介", "About this BOT")}
           </Text>
@@ -146,23 +206,44 @@ export function BotDetailScreen({ botId }: { botId: string }) {
           <Text style={[styles.section, { color: theme.textSecondaryStrong }]}>
             {botText("管理", "Manage")}
           </Text>
-          <BotRow
-            title={botText("编辑 BOT", "Edit BOT")}
-            onPress={() => router.push({ pathname: "/bot/[botId]/edit", params: { botId } })}
-          />
+          {!bot.archivedAt ? (
+            <>
+              <BotRow
+                title={botText("编辑 BOT", "Edit BOT")}
+                onPress={() => router.push({ pathname: "/bot/[botId]/edit", params: { botId } })}
+              />
+            </>
+          ) : (
+            <Text>
+              {botText(
+                "已归档，仅查看历史和配置。",
+                "Archived. Historical sessions and configuration remain available.",
+              )}
+            </Text>
+          )}
           <BotRow
             title={botText("记忆", "Memory")}
             subtitle={botText("查看、编辑和追溯来源", "Review, edit, and trace sources")}
             onPress={() => router.push({ pathname: "/bot/[botId]/memory", params: { botId } })}
           />
           <BotRow
-            title={botText("历史", "History")}
-            subtitle={botText("搜索可访问的私聊与群聊", "Search accessible chats and groups")}
-            onPress={() => router.push({ pathname: "/bot/[botId]/history", params: { botId } })}
+            title={botText("关联 Workflow 模板", "Associated Workflow templates")}
+            subtitle={botText(
+              "查看当前配置及历史发布版本引用",
+              "Current definitions and historical published references",
+            )}
+            onPress={() => setReferencesOpen(!referencesOpen)}
           />
-          <Text onPress={confirmDelete} style={styles.delete}>
-            {botText("删除 BOT", "Delete BOT")}
-          </Text>
+          {referencesOpen ? <BotWorkflowReferences botId={botId} /> : null}
+          <BotRow
+            title={
+              bot.archivedAt
+                ? botText("恢复 BOT", "Restore BOT")
+                : botText("归档 BOT", "Archive BOT")
+            }
+            disabled={busy}
+            onPress={confirmArchiveState}
+          />
         </ScrollView>
       ) : null}
     </BotPage>

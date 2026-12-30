@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 
@@ -12,7 +13,7 @@ type MessageJumpNavigationProps = {
   onJumpLatest: () => void;
 };
 
-const zh = (Intl.DateTimeFormat().resolvedOptions().locale || "en").toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 
 export function MessageJumpNavigation({
   visible,

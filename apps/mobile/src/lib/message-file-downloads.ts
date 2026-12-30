@@ -140,13 +140,24 @@ export async function downloadMessageFile(request: MessageFileRequest) {
     if (file.size !== metadata.size) throw new MessageFileTransferError("download_integrity");
     readyDirectory = new Directory(root, metadata.downloadId);
     readyDirectory.create();
-    file.move(new File(readyDirectory, metadata.name));
+    const readyFile = new File(readyDirectory, metadata.name);
+    await file.move(readyFile);
+    // Expo SDK57 relocation is asynchronous. Do not publish a ready file or
+    // clear its partial directory until the verified bytes are actually moved.
+    download.assertActive();
+    if (!readyFile.exists || readyFile.size !== metadata.size)
+      throw new MessageFileTransferError("download_integrity");
     const ready = [...states].filter(([, state]) => state.status === "ready");
     for (const [cachedKey, cachedState] of ready.slice(0, Math.max(0, ready.length - 2))) {
       if (cachedState.status === "ready") removeDirectory(cachedState.directory);
       states.delete(cachedKey);
     }
-    setState(key, { status: "ready", file, directory: readyDirectory, size: metadata.size });
+    setState(key, {
+      status: "ready",
+      file: readyFile,
+      directory: readyDirectory,
+      size: metadata.size,
+    });
     readyDirectory = undefined;
   } catch (error) {
     if (active === job) {

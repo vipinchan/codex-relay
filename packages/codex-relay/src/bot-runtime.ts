@@ -1,3 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import {
+  ensureWorkflowDirectory,
+  verifyWorkflowWorkspace,
+  workflowWorkspaceIdentity,
+} from "./workflow-light-store.js";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
@@ -13,9 +20,27 @@ import type { BotStore } from "./bot-store.js";
 import { clarificationTool, isClarificationRequest } from "./clarification-tool.js";
 import { listAvailableSkills } from "./skill-discovery.js";
 
+async function verifyGroupMemberWorkspace(path: string, identity: string) {
+  if ((await realpath(path)) !== path)
+    throw new Error("Group member workspace changed or is linked.");
+  await verifyWorkflowWorkspace(path, identity);
+}
 type Runtime = ReturnType<typeof createBotRuntime>;
+type WorkflowLifecycle = {
+  expectedThreadId?: string;
+  definition: {
+    bot: Bot;
+    revision?: string;
+    preferredSkills?: string[];
+    preferredPlugins?: string[];
+  };
+  beforeTurn: (threadId: string) => Promise<void>;
+  started: (threadId: string, turnId: string) => Promise<void>;
+  terminal: (threadId: string, turnId: string, state: string) => Promise<void>;
+  settled: () => Promise<void>;
+};
 
-function turnState(turn: AppServerTurn): string {
+export function turnState(turn: AppServerTurn): string {
   const status = turn.status;
   return typeof status === "string"
     ? status.toLowerCase()
@@ -24,7 +49,7 @@ function turnState(turn: AppServerTurn): string {
       : "";
 }
 
-function finalText(turn: AppServerTurn): string {
+export function finalText(turn: AppServerTurn): string {
   return turn.items
     .filter((item) => item.type === "agentMessage" && "text" in item)
     .map((item) => String(item.text))
@@ -213,12 +238,13 @@ export function createBotRuntime(
     bot: Bot,
     userMessage: BotMessage,
     reply: BotMessage,
+    workflow?: WorkflowLifecycle,
   ) {
     const store = await storePromise;
     if ((await store.getMessage(reply.id))?.status !== "running") return;
     const currentConversation = await store.getConversation(conversation.id);
     const storedBot = await store.getBot(bot.id);
-    if (!currentConversation?.botIds.includes(bot.id) || !storedBot) {
+    if (!currentConversation?.botIds.includes(bot.id) || !storedBot || storedBot.archivedAt) {
       await store.completeMessage(
         reply.id,
         "BOT is no longer in this conversation.",
@@ -231,9 +257,9 @@ export function createBotRuntime(
     let activeThreadId: string | undefined;
     try {
       if (!appServer) throw new Error("Codex app-server is unavailable.");
-      const definition = resolveDefinition
-        ? await resolveDefinition(storedBot)
-        : { bot: storedBot };
+      const definition =
+        workflow?.definition ??
+        (resolveDefinition ? await resolveDefinition(storedBot) : { bot: storedBot });
       const currentBot = definition.bot;
       const preferences = currentConversation.preferences;
       const modelOverridden = Boolean(preferences.model && preferences.model !== currentBot.model);
@@ -274,6 +300,63 @@ export function createBotRuntime(
           ? `\nPreferred plugins for this BOT: ${definition.preferredPlugins.join(", ")}. Use them when relevant.`
           : "");
       let savedThread = await store.getThread(conversation.id, bot.id);
+      if (workflow?.expectedThreadId && savedThread?.threadId !== workflow.expectedThreadId)
+        throw new Error("Original Codex Thread is unavailable; do not create a replacement.");
+      let executionPath = conversation.workspacePath;
+      let sessionWorkspace: { workspacePath: string; workspaceIdentity: string } | undefined;
+      if (currentConversation.groupTemplate) {
+        await store.verifyGroupWorkspace(conversation.id);
+        const projectRoot = currentConversation.workspacePath;
+        if ((await realpath(projectRoot)) !== projectRoot)
+          throw new Error("Group workspace changed or is linked.");
+        if (savedThread?.workspacePath && savedThread.workspaceIdentity) {
+          await verifyGroupMemberWorkspace(
+            savedThread.workspacePath,
+            savedThread.workspaceIdentity,
+          );
+          sessionWorkspace = {
+            workspacePath: savedThread.workspacePath,
+            workspaceIdentity: savedThread.workspaceIdentity,
+          };
+        } else if (savedThread) {
+          // Existing pre-allocation native threads stay in their original cwd; never silently migrate.
+          const native = await appServer.readThread(savedThread.threadId);
+          if (native.cwd !== projectRoot)
+            throw new Error("Existing Group member cwd is unresolved. Create a new instance.");
+          sessionWorkspace = {
+            workspacePath: native.cwd,
+            workspaceIdentity: await workflowWorkspaceIdentity(native.cwd),
+          };
+          await store.setThread(
+            conversation.id,
+            bot.id,
+            savedThread.threadId,
+            savedThread.lastSeenSeq,
+            sessionWorkspace,
+          );
+        } else {
+          const segment = await store.groupMemberWorkspaceSegment(
+            conversation.id,
+            bot.id,
+            currentBot.name,
+          );
+          const path = await ensureWorkflowDirectory(projectRoot, [
+            ".relay",
+            "workflows",
+            conversation.id,
+            "bots",
+            segment,
+            "sessions",
+            randomUUID(),
+          ]);
+          sessionWorkspace = {
+            workspacePath: path,
+            workspaceIdentity: await workflowWorkspaceIdentity(path),
+          };
+        }
+        executionPath = sessionWorkspace.workspacePath;
+      }
+
       let effectiveModel = configuredModel;
       let effectiveEffort = configuredEffort;
       // Null model/effort values inherit saved thread settings; resets need explicit defaults.
@@ -302,25 +385,33 @@ export function createBotRuntime(
       if (savedThread && appServer.resumeThread) {
         const resumed = await appServer.resumeThread({
           threadId: savedThread.threadId,
-          cwd: conversation.workspacePath,
+          cwd: executionPath,
           developerInstructions,
           model: effectiveModel ?? null,
           serviceTier: configuredTier ?? null,
           excludeTurns: true,
         });
+        if (sessionWorkspace && resumed.cwd !== executionPath)
+          throw new Error(
+            "Native Codex resumed cwd does not match the Group member workspace; no Turn was sent.",
+          );
         if (resumed.runtimeConfig?.model && resumed.runtimeConfig.model === effectiveModel) {
           envelopeModel = resumed.runtimeConfig.model;
         }
       }
       if (!savedThread) {
         const thread = await appServer.startThread({
-          cwd: conversation.workspacePath,
+          cwd: executionPath,
           developerInstructions,
           dynamicTools: [...historyTools, clarificationTool],
           model: effectiveModel ?? null,
           serviceTier: configuredTier ?? null,
           threadSource: "codex-relay-bot",
         });
+        if (sessionWorkspace && thread.cwd !== executionPath)
+          throw new Error(
+            "Native Codex created cwd does not match the Group member workspace; no Turn was sent.",
+          );
         if (!effectiveModel && thread.runtimeConfig?.model) {
           effectiveModel = thread.runtimeConfig.model;
         }
@@ -337,11 +428,12 @@ export function createBotRuntime(
         }
         if (thread.runtimeConfig?.model === effectiveModel) envelopeModel = effectiveModel;
         savedThread = { threadId: thread.id, lastSeenSeq: 0 };
-        await store.setThread(conversation.id, bot.id, thread.id, 0);
+        await store.setThread(conversation.id, bot.id, thread.id, 0, sessionWorkspace);
       }
       runtime = {
         ...runtime,
         threadId: savedThread.threadId,
+        ...(sessionWorkspace ? { workspacePath: sessionWorkspace.workspacePath } : {}),
         ...(effectiveEffort ? { reasoningEffort: effectiveEffort } : {}),
         ...(envelopeModel ? { resolvedModel: envelopeModel } : {}),
       };
@@ -403,9 +495,18 @@ export function createBotRuntime(
           .map((skill) => ({ type: "skill" as const, name: skill.name, path: skill.path })),
       ];
       const fullAccess = configuredMode === "full-access";
+      if (currentConversation.groupTemplate) {
+        await store.verifyGroupWorkspace(conversation.id);
+        if (sessionWorkspace)
+          await verifyGroupMemberWorkspace(
+            sessionWorkspace.workspacePath,
+            sessionWorkspace.workspaceIdentity,
+          );
+      }
+      await workflow?.beforeTurn(savedThread.threadId);
       const turn = await appServer.startTurn({
         threadId: savedThread.threadId,
-        cwd: conversation.workspacePath,
+        cwd: executionPath,
         input: turnInput,
         model: effectiveModel ?? null,
         effort: effectiveEffort ?? null,
@@ -419,6 +520,7 @@ export function createBotRuntime(
           ? { type: "dangerFullAccess" }
           : {
               type: "workspaceWrite",
+              // Ordinary Group mode retains the user-selected shared project permission.
               writableRoots: [conversation.workspacePath],
               readOnlyAccess: { type: "fullAccess" },
               networkAccess: false,
@@ -426,6 +528,7 @@ export function createBotRuntime(
               excludeSlashTmp: false,
             },
       });
+      await workflow?.started(savedThread.threadId, turn.id);
       const startedModel = confirmedTurnModel(turn) ?? envelopeModel;
       if (startedModel) {
         runtime = { ...runtime, resolvedModel: startedModel };
@@ -466,6 +569,7 @@ export function createBotRuntime(
         await store.completeMessage(reply.id, text, state === "completed" ? "completed" : "failed");
       }
       await store.setThread(conversation.id, bot.id, savedThread.threadId, userMessage.seq);
+      await workflow?.terminal(savedThread.threadId, turn.id, state);
     } catch (error) {
       if ((await store.getMessage(reply.id))?.status === "running") {
         await store.completeMessage(
@@ -491,6 +595,7 @@ export function createBotRuntime(
     bot: Bot,
     userMessage: BotMessage,
     reply: BotMessage,
+    workflow?: WorkflowLifecycle,
   ) {
     tasks.set(reply.id, { conversationId: conversation.id, botId: bot.id, phase: "queued" });
     ensureAppServerListener();
@@ -498,9 +603,14 @@ export function createBotRuntime(
     const previous = workspaceTails.get(key) ?? Promise.resolve();
     const next = previous
       .catch(() => undefined)
-      .then(() => execute(conversation, bot, userMessage, reply));
+      .then(() => execute(conversation, bot, userMessage, reply, workflow));
     workspaceTails.set(key, next);
-    void next.finally(() => {
+    void next.finally(async () => {
+      try {
+        await workflow?.settled();
+      } catch {
+        /* Persistent attempt stays blocked for recovery. */
+      }
       if (workspaceTails.get(key) === next) workspaceTails.delete(key);
       tasks.delete(reply.id);
       releaseAppServerListener();

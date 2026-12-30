@@ -499,6 +499,31 @@ export class CodexAppServerClient {
     return response.turn;
   }
 
+  async executeCommand(params: {
+    command: string[];
+    cwd: string;
+    processId: string;
+    timeoutMs: number;
+    outputBytesCap: number;
+    sandboxPolicy: unknown;
+    env?: Record<string, string | null>;
+  }) {
+    return this.request<{ exitCode: number; stdout: string; stderr: string }>(
+      "command/exec",
+      params,
+    );
+  }
+  async terminateCommand(processId: string) {
+    await this.request("command/exec/terminate", { processId });
+  }
+  async steerTurn(params: {
+    threadId: string;
+    expectedTurnId: string;
+    clientUserMessageId: string;
+    input: AppServerUserInput[];
+  }) {
+    return this.request<{ turnId: string }>("turn/steer", params);
+  }
   async interruptTurn(params: AppServerTurnInterruptParams) {
     await this.request("turn/interrupt", params);
   }

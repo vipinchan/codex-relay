@@ -8,6 +8,84 @@ import { createBotRuntime } from "../src/bot-runtime.js";
 import type { CodexAppServerClient, AppServerRequest } from "../src/app-server.js";
 
 describe("BOT storage", () => {
+  it("preserves the actual message and thread history through archive/restore and refuses running work", async () => {
+    const store = await createBotStore(":memory:");
+    const bot = await store.createBot({
+      name: "A",
+      color: "#112233",
+      instructions: "",
+      runtimeMode: "default",
+    });
+    const chat = await store.createConversation({
+      kind: "direct",
+      botId: bot.id,
+      workspacePath: "/tmp",
+    });
+    const sent = await store.appendUserWithReplies({
+      conversationId: chat.id,
+      content: "User question",
+      requestId: "r1",
+      botIds: [bot.id],
+    });
+    await expect(store.setBotArchived(bot.id, true)).rejects.toThrow("running");
+    await store.completeMessage(sent.replies[0]!.id, "Verified reply", "completed");
+    await store.setThread(chat.id, bot.id, "fixture-thread", 2);
+    await store.setBotArchived(bot.id, true);
+    await expect(
+      store.appendUserWithReplies({
+        conversationId: chat.id,
+        content: "Blocked",
+        requestId: "r2",
+        botIds: [bot.id],
+      }),
+    ).rejects.toThrow("archived");
+    expect((await store.getMessage(sent.message.id))?.content).toBe("User question");
+    expect((await store.getMessage(sent.replies[0]!.id))?.content).toBe("Verified reply");
+    expect((await store.searchHistory(bot.id, "Verified reply")).hits).toHaveLength(1);
+    expect((await store.setBotArchived(bot.id, false))?.id).toBe(bot.id);
+    expect(await store.getThread(chat.id, bot.id)).toEqual({
+      threadId: "fixture-thread",
+      lastSeenSeq: 2,
+    });
+    expect(await store.getConversation(chat.id)).toMatchObject({ id: chat.id, botId: bot.id });
+  });
+
+  it("serializes archive with new group references and message reservation", async () => {
+    const store = await createBotStore(":memory:");
+    const bot = await store.createBot({
+      name: "A",
+      color: "#112233",
+      instructions: "",
+      runtimeMode: "default",
+    });
+    const chat = await store.createConversation({
+      kind: "direct",
+      botId: bot.id,
+      workspacePath: "/tmp",
+    });
+    const outcomes = await Promise.allSettled([
+      store.setBotArchived(bot.id, true),
+      store.createConversation({
+        kind: "group",
+        name: "G",
+        workspacePath: "/tmp",
+        botIds: [bot.id],
+        defaultBotId: bot.id,
+      }),
+      store.appendUserWithReplies({
+        conversationId: chat.id,
+        content: "Concurrent",
+        requestId: "race",
+        botIds: [bot.id],
+      }),
+    ]);
+    const archived = Boolean((await store.getBot(bot.id))?.archivedAt);
+    if (archived) {
+      expect(outcomes[1].status).toBe("rejected");
+      expect(outcomes[2].status).toBe("rejected");
+    } else expect(outcomes[0].status).toBe("rejected");
+  });
+
   it("merges concurrent direct chat preference updates and preserves explicit standard tier", async () => {
     const store = await createBotStore(":memory:");
     const bot = await store.createBot({

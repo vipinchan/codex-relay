@@ -7,6 +7,8 @@ import {
   ArrowUp,
   Asterisk,
   Atom,
+  Bot,
+  Workflow,
   Check,
   ChevronDown,
   ChevronRight,
@@ -58,6 +60,8 @@ import type { ComponentProps, ComponentType } from "react";
 export type AppIconName =
   | "agentAsterisk"
   | "agentAtom"
+  | "bot"
+  | "workflow"
   | "agentGem"
   | "agentShell"
   | "archive"
@@ -118,6 +122,8 @@ type LucideComponent = ComponentType<ComponentProps<typeof Search>>;
 const iconComponents: Record<AppIconName, LucideComponent> = {
   agentAsterisk: Asterisk,
   agentAtom: Atom,
+  bot: Bot,
+  workflow: Workflow,
   agentGem: Gem,
   agentShell: Shell,
   archive: Archive,

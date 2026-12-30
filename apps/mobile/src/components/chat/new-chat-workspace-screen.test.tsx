@@ -148,12 +148,17 @@ function directory(path: string): ListWorkspaceDirectoriesResponse {
   };
 }
 
+let customCreate: ((path: string) => Promise<void>) | undefined;
+let customLabel: string | undefined;
+
 function renderScreen() {
   ui.cursor = 0;
   ui.actions = {};
   ui.input = undefined;
   ui.effects = [];
-  const markup = renderToStaticMarkup(<NewChatWorkspaceScreen />);
+  const markup = renderToStaticMarkup(
+    <NewChatWorkspaceScreen onCreate={customCreate} createLabel={customLabel} />,
+  );
   for (const effect of ui.effects) effect();
   return markup;
 }
@@ -177,6 +182,8 @@ describe("new chat custom workspace path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("React", React);
+    customCreate = undefined;
+    customLabel = undefined;
     ui.slots = [];
     ui.pending = false;
     ui.statusFetched = true;
@@ -208,6 +215,26 @@ describe("new chat custom workspace path", () => {
         workspacePath: "/Users/test/My Projects",
       }),
     );
+  });
+
+  it("passes the selected folder to a custom creator without creating a normal thread", async () => {
+    customCreate = vi.fn<(path: string) => Promise<void>>().mockResolvedValue(undefined);
+    await openScreen();
+    createAction().onPress();
+    await vi.waitFor(() => expect(customCreate).toHaveBeenCalledWith("/start"));
+    expect(ui.create).not.toHaveBeenCalled();
+  });
+
+  it("announces workspace confirmation rather than chat creation for a Workflow picker", async () => {
+    customCreate = vi.fn<(path: string) => Promise<void>>().mockResolvedValue(undefined);
+    customLabel = "Confirm workspace";
+    await openScreen();
+    expect(ui.actions["Confirm workspace"]).toBeDefined();
+    expect(ui.actions["Create chat in current folder"]).toBeUndefined();
+    expect(ui.actions["Cancel"]).toBeDefined();
+    ui.actions["Confirm workspace"].onPress();
+    await vi.waitFor(() => expect(customCreate).toHaveBeenCalledWith("/start"));
+    expect(ui.create).not.toHaveBeenCalled();
   });
 
   it("rejects empty and relative paths locally", async () => {

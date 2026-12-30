@@ -2,6 +2,8 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+const locale = vi.hoisted(() => ({ chinese: false }));
+vi.mock("@/lib/app-locale", () => ({ get isChineseAppLocale() { return locale.chinese; }, appLocale: "en-US" }));
 vi.mock("@hot-updater/react-native", () => ({
   HotUpdater: {
     getAppVersion: () => "1.5.0",
@@ -140,4 +142,17 @@ describe("full settings screen", () => {
     expect(markup).toContain('aria-label="Back to threads"');
     expect(markup).toContain("Saved computers");
   });
+  it("renders common settings and Workflow notifications in Chinese", async () => {
+    const { default: SettingsScreen } = await import("@/app/settings");
+    locale.chinese = true;
+    try {
+      const markup = renderToStaticMarkup(<SettingsScreen embedded />);
+      for (const content of ["设置", "账户", "使用额度", "通知", "工作流进展", "退出配对", "版本 1.5.0"]) {
+        expect(markup).toContain(content);
+      }
+    } finally {
+      locale.chinese = false;
+    }
+  });
+
 });

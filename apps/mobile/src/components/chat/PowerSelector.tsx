@@ -1,3 +1,6 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
+import { appText } from "@/lib/app-text";
+import { modelPickerLabel } from "./model-picker-labels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -9,7 +12,6 @@ import { useTheme } from "@/hooks/use-theme";
 import { hapticLightImpact, hapticMediumImpact, hapticSelection } from "@/lib/haptics";
 
 import {
-  powerSelectionAccessibilityLabel,
   powerSelectionLabel,
   type PowerSelection,
 } from "./model-picker-options";
@@ -41,10 +43,10 @@ export function PowerSelector({
   );
   const [previewIndex, setPreviewIndex] = useState<number>();
   const displayedSelection = previewIndex === undefined ? selected : selections[previewIndex];
-  const selectedLabel = displayedSelection ? powerSelectionLabel(displayedSelection) : "Custom";
+  const selectedLabel = modelPickerLabel(displayedSelection ? powerSelectionLabel(displayedSelection) : "Custom", isChineseAppLocale);
   const accessibilityValueLabel = displayedSelection
-    ? powerSelectionAccessibilityLabel(displayedSelection)
-    : "Custom";
+    ? `${displayedSelection.modelLabel} ${selectedLabel}`
+    : selectedLabel;
   const lastSelectionIdRef = useRef(selected?.id);
 
   useEffect(() => {
@@ -85,8 +87,8 @@ export function PowerSelector({
       >
         <View style={styles.headingRow}>
           <Pressable
-            accessibilityHint="Shows model, reasoning, and speed controls"
-            accessibilityLabel="Advanced"
+            accessibilityHint={appText("显示模型、推理强度和回复速度设置", "Shows model, reasoning, and speed controls")}
+            accessibilityLabel={appText("高级设置", "Advanced")}
             accessibilityRole="button"
             onPress={() => {
               hapticSelection();
@@ -95,7 +97,7 @@ export function PowerSelector({
             style={({ pressed }) => [styles.advancedButton, pressed ? styles.pressed : null]}
           >
             <Text style={[styles.advancedLabel, { color: theme.textSecondaryStrong }]}>
-              Advanced
+              {appText("高级设置", "Advanced")}
             </Text>
             <Icon name="chevronRight" size={14} strokeWidth={1.8} tintColor={theme.textSecondary} />
           </Pressable>
@@ -113,8 +115,8 @@ export function PowerSelector({
       </View>
 
       <Pressable
-        accessibilityHint="Shows model, reasoning, and speed controls"
-        accessibilityLabel={`${accessibilityValueLabel}, Advanced options`}
+        accessibilityHint={appText("显示模型、推理强度和回复速度设置", "Shows model, reasoning, and speed controls")}
+        accessibilityLabel={`${accessibilityValueLabel}, ${appText("高级选项", "Advanced options")}`}
         accessibilityRole="button"
         onPress={() => {
           hapticSelection();

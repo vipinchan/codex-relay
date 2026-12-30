@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
 import { Ghostty, type CanvasRenderer } from "ghostty-web";
 import { expect, it, vi } from "vitest";
 
@@ -8,7 +9,7 @@ import { installTerminalTheme } from "./theme";
 
 it("recolors visible and scrollback text without changing the terminal buffer or scroll position", async () => {
   const wasmPath = import.meta.resolve("ghostty-web/ghostty-vt.wasm");
-  const { instance } = await WebAssembly.instantiate(readFileSync(new URL(wasmPath)), {
+  const { instance } = await WebAssembly.instantiate(readFileSync(new NodeURL(wasmPath)), {
     env: { log: () => {} },
   });
   const ghostty = new Ghostty(instance);
@@ -61,7 +62,7 @@ it("recolors visible and scrollback text without changing the terminal buffer or
 
 it("roundtrips a light presentation through dark with all ANSI colors and non-palette truecolor", async () => {
   const { instance } = await WebAssembly.instantiate(
-    readFileSync(new URL(import.meta.resolve("ghostty-web/ghostty-vt.wasm"))),
+    readFileSync(new NodeURL(import.meta.resolve("ghostty-web/ghostty-vt.wasm"))),
     { env: { log: () => {} } },
   );
   const dark = createWorkspaceWebTheme(appearanceDark, "dark", "terminal");

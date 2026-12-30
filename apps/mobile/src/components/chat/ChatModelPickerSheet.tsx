@@ -1,3 +1,4 @@
+import { appText } from "@/lib/app-text";
 import type { CodexModel, ReasoningEffort } from "codex-relay/api-schema";
 import { useEffect, useState } from "react";
 
@@ -103,12 +104,12 @@ export function ChatModelPickerSheet({
 
   return (
     <AppBottomSheet
-      backAccessibilityLabel={advancedSection ? "Back to Advanced" : "Back to Power"}
-      title={showAdvanced ? "Advanced" : "Power"}
+      backAccessibilityLabel={advancedSection ? appText("返回高级设置", "Back to Advanced") : appText("返回推理能力", "Back to Power")}
+      title={showAdvanced ? appText("高级设置", "Advanced") : appText("推理能力", "Power")}
       subtitle={
         showAdvanced
-          ? "Choose the model, reasoning effort, and response speed."
-          : "Balance faster replies with smarter reasoning."
+          ? appText("选择模型、推理强度和回复速度。", "Choose the model, reasoning effort, and response speed.")
+          : appText("在回复速度与推理能力之间取得平衡。", "Balance faster replies with smarter reasoning.")
       }
       enableDynamicSizing={presentation.enableDynamicSizing}
       expandedSnapPercent={presentation.expandedSnapPercent}

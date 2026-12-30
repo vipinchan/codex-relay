@@ -29,9 +29,52 @@ import { errorMessage } from "./api-error-message";
 import { firstReachablePairingUrl } from "./pairing-reachability";
 
 import {
+  WorkflowLightTemplateCreateSchema,
+  WorkflowPublishedVersionsResponseSchema,
+  WorkflowBotTemplateReferencesSchema,
+  WorkflowVersionInstancesResponseSchema,
+  WorkflowLightTemplateEditSchema,
+  WorkflowLightPublishSchema,
+  WorkflowLightRunCreateSchema,
+  WorkflowLightDraftCancelSchema,
+  WorkflowLightDecisionSchema,
+  WorkflowSupplementSchema,
+  WorkflowCollaborationSubmitSchema,
+  WorkflowCollaborationMaterialSchema,
+  WorkflowSupplementResponseSchema,
+  WorkflowLightTemplatesResponseSchema,
+  WorkflowLightTemplateResponseSchema,
+  WorkflowLightRunsResponseSchema,
+  WorkflowLightRunResponseSchema,
+  WorkflowLightAttemptsResponseSchema,
+  WorkflowArtifactPreviewSchema,
+  WorkflowManualSubmitSchema,
+  WorkflowRevisionPreviewSchema,
+  WorkflowRevisionApplySchema,
+  WorkflowRunMetadataSchema,
+  WorkflowRunEventsResponseSchema,
+  WorkflowRunArchiveSchema,
+  WorkflowPreflightRequestSchema,
+  WorkflowPreflightResponseSchema,
+  type WorkflowPreflightRequest,
+  type WorkflowManualUpload,
+  WorkflowGroupTemplateCreateSchema,
+  WorkflowGroupTemplateEditSchema,
+  WorkflowGroupTemplateResponseSchema,
+  WorkflowGroupTemplatesResponseSchema,
+  type WorkflowGroupTemplateCreate,
+  type WorkflowGroupTemplateEdit,
+  type WorkflowLightTemplateCreate,
+  type WorkflowLightTemplateEdit,
+  type WorkflowLightRunCreate,
+  type WorkflowLightDecision,
+} from "codex-relay/api-schema";
+
+import {
   EncryptedPayloadSchema,
   ArchiveThreadResponseSchema,
   BotConversationResponseSchema,
+  BotSessionBindingsResponseSchema,
   BotConversationRuntimeResponseSchema,
   BotDefinitionResponseSchema,
   BotMemoryResponseSchema,
@@ -152,8 +195,7 @@ import {
   type WorkspaceTerminalSessionResponse,
 } from "codex-relay/api-schema";
 import { Platform } from "react-native";
-import { dfetch, dfetchStream } from "react-native-direct-fetch";
-import { fetch as nitroFetch } from "react-native-nitro-fetch";
+import { dfetch, dfetchStream, nitroFetch } from "./relay-fetch-adapter";
 import EventSource from "react-native-sse";
 import {
   attachApprovalCode,
@@ -640,8 +682,392 @@ export type BotDraft = Pick<Bot, "name" | "color" | "instructions"> &
     >
   >;
 
+const workflowPath = "/v1/workflow";
+export async function listWorkflowGroupTemplates() {
+  return (
+    await request(
+      workflowPath + "/group-templates",
+      undefined,
+      WorkflowGroupTemplatesResponseSchema.parse,
+    )
+  ).templates;
+}
+export async function getWorkflowGroupTemplate(id: string) {
+  return (
+    await request(
+      workflowPath + "/group-templates/" + encodeURIComponent(id),
+      undefined,
+      WorkflowGroupTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function createWorkflowGroupTemplate(input: WorkflowGroupTemplateCreate) {
+  return (
+    await request(
+      workflowPath + "/group-templates",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowGroupTemplateCreateSchema.parse(input)),
+      },
+      WorkflowGroupTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function editWorkflowGroupTemplate(id: string, input: WorkflowGroupTemplateEdit) {
+  return (
+    await request(
+      workflowPath + "/group-templates/" + encodeURIComponent(id) + "/draft",
+      { method: "PUT", body: encryptRequestPayload(WorkflowGroupTemplateEditSchema.parse(input)) },
+      WorkflowGroupTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function publishWorkflowGroupTemplate(id: string, expectedRevision: number) {
+  return (
+    await request(
+      workflowPath + "/group-templates/" + encodeURIComponent(id) + "/publish",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowLightPublishSchema.parse({ expectedRevision })),
+      },
+      WorkflowGroupTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function archiveWorkflowGroupTemplate(id: string, expectedRevision: number) {
+  return (
+    await request(
+      workflowPath + "/group-templates/" + encodeURIComponent(id) + "/archive",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowLightPublishSchema.parse({ expectedRevision })),
+      },
+      WorkflowGroupTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function createWorkflowGroupInstance(input: WorkflowLightRunCreate) {
+  return (
+    await request(
+      workflowPath + "/group-instances",
+      { method: "POST", body: encryptRequestPayload(WorkflowLightRunCreateSchema.parse(input)) },
+      BotConversationResponseSchema.parse,
+    )
+  ).conversation;
+}
+export async function listWorkflowTemplates() {
+  return (
+    await request(
+      workflowPath + "/templates",
+      undefined,
+      WorkflowLightTemplatesResponseSchema.parse,
+    )
+  ).templates;
+}
+export async function listBotWorkflowTemplateReferences(botId: string) {
+  return (
+    await request(
+      workflowPath + "/bots/" + encodeURIComponent(botId) + "/template-references",
+      undefined,
+      WorkflowBotTemplateReferencesSchema.parse,
+    )
+  ).templates;
+}
+export async function listWorkflowVersionInstances(id: string, version: number) {
+  return request(
+    workflowPath + "/templates/" + encodeURIComponent(id) + "/versions/" + version + "/instances",
+    undefined,
+    WorkflowVersionInstancesResponseSchema.parse,
+  );
+}
+export async function listWorkflowTemplateVersions(id: string) {
+  return (
+    await request(
+      workflowPath + "/templates/" + encodeURIComponent(id) + "/versions",
+      undefined,
+      WorkflowPublishedVersionsResponseSchema.parse,
+    )
+  ).versions;
+}
+export async function getWorkflowTemplate(id: string) {
+  return (
+    await request(
+      workflowPath + "/templates/" + encodeURIComponent(id),
+      undefined,
+      WorkflowLightTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function createWorkflowTemplate(input: WorkflowLightTemplateCreate) {
+  return (
+    await request(
+      workflowPath + "/templates",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowLightTemplateCreateSchema.parse(input)),
+      },
+      WorkflowLightTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function editWorkflowTemplate(id: string, input: WorkflowLightTemplateEdit) {
+  return (
+    await request(
+      workflowPath + "/templates/" + encodeURIComponent(id) + "/draft",
+      { method: "PUT", body: encryptRequestPayload(WorkflowLightTemplateEditSchema.parse(input)) },
+      WorkflowLightTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function publishWorkflowTemplate(id: string, expectedRevision: number) {
+  return (
+    await request(
+      workflowPath + "/templates/" + encodeURIComponent(id) + "/publish",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowLightPublishSchema.parse({ expectedRevision })),
+      },
+      WorkflowLightTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function archiveWorkflowTemplate(id: string, expectedRevision: number) {
+  return (
+    await request(
+      workflowPath + "/templates/" + encodeURIComponent(id) + "/archive",
+      {
+        method: "POST",
+        body: encryptRequestPayload(WorkflowLightPublishSchema.parse({ expectedRevision })),
+      },
+      WorkflowLightTemplateResponseSchema.parse,
+    )
+  ).template;
+}
+export async function deleteWorkflowTemplateDraft(
+  id: string,
+  expectedRevision: number,
+  kind: "pipeline" | "group",
+) {
+  await request(
+    workflowPath +
+      "/" +
+      (kind === "group" ? "group-templates" : "templates") +
+      "/" +
+      encodeURIComponent(id) +
+      "/delete-draft",
+    {
+      method: "POST",
+      body: encryptRequestPayload(WorkflowLightPublishSchema.parse({ expectedRevision })),
+    },
+    (value) => value,
+  );
+}
+export async function listWorkflowRuns() {
+  return (await request(workflowPath + "/runs", undefined, WorkflowLightRunsResponseSchema.parse))
+    .runs;
+}
+export async function getWorkflowRun(id: string) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id),
+      undefined,
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function sendWorkflowSupplement(
+  attemptId: string,
+  input: { conversationId: string; expectedTurnId: string; requestId: string; text: string },
+) {
+  return request(
+    workflowPath + "/attempts/" + encodeURIComponent(attemptId) + "/supplement",
+    { method: "POST", body: encryptRequestPayload(WorkflowSupplementSchema.parse(input)) },
+    WorkflowSupplementResponseSchema.parse,
+  );
+}
+export async function uploadWorkflowCollaborationMaterial(
+  attemptId: string,
+  input: { conversationId: string; expectedTurnId: string; requestId: string; upload: WorkflowManualUpload },
+) {
+  return request(
+    workflowPath + "/attempts/" + encodeURIComponent(attemptId) + "/collaboration-material",
+    { method: "POST", body: encryptRequestPayload(WorkflowCollaborationMaterialSchema.parse(input)) },
+    (data) => data as { ok: boolean },
+  );
+}
+export async function submitWorkflowCollaboration(
+  attemptId: string,
+  input: { conversationId: string; expectedTurnId: string },
+) {
+  return request(
+    workflowPath + "/attempts/" + encodeURIComponent(attemptId) + "/submit-collaboration",
+    { method: "POST", body: encryptRequestPayload(WorkflowCollaborationSubmitSchema.parse(input)) },
+    (data) => data as { ok: boolean },
+  );
+}
+export async function getWorkflowArtifactPreview(attemptId: string, index: number) {
+  return request(
+    workflowPath + "/attempts/" + encodeURIComponent(attemptId) + "/artifacts/" + index,
+    undefined,
+    WorkflowArtifactPreviewSchema.parse,
+  );
+}
+export async function listWorkflowAttempts(stageId: string) {
+  return (
+    await request(
+      workflowPath + "/stages/" + encodeURIComponent(stageId) + "/attempts",
+      undefined,
+      WorkflowLightAttemptsResponseSchema.parse,
+    )
+  ).attempts;
+}
+export async function createWorkflowRun(input: WorkflowLightRunCreate) {
+  return (
+    await request(
+      workflowPath + "/runs",
+      { method: "POST", body: encryptRequestPayload(WorkflowLightRunCreateSchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function checkWorkflowPreflight(input: WorkflowPreflightRequest) {
+  return request(
+    workflowPath + "/preflight",
+    { method: "POST", body: encryptRequestPayload(WorkflowPreflightRequestSchema.parse(input)) },
+    WorkflowPreflightResponseSchema.parse,
+  );
+}
+export async function previewWorkflowRevision(id: string, stageId: string) {
+  return request(
+    workflowPath +
+      "/runs/" +
+      encodeURIComponent(id) +
+      "/revision-preview/" +
+      encodeURIComponent(stageId),
+    undefined,
+    WorkflowRevisionPreviewSchema.parse,
+  );
+}
+export async function applyWorkflowRevision(
+  id: string,
+  input: { stageId: string; expectedRevision: number; note: string },
+) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/revise",
+      { method: "POST", body: encryptRequestPayload(WorkflowRevisionApplySchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function submitWorkflowManual(
+  id: string,
+  input: {
+    expectedRevision: number;
+    attemptId: string;
+    text: string;
+    uploads?: WorkflowManualUpload[];
+  },
+) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/manual",
+      { method: "POST", body: encryptRequestPayload(WorkflowManualSubmitSchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function listWorkflowRunEvents(id: string, before?: number) {
+  return request(
+    workflowPath +
+      "/runs/" +
+      encodeURIComponent(id) +
+      "/events" +
+      (before ? "?before=" + before : ""),
+    undefined,
+    WorkflowRunEventsResponseSchema.parse,
+  );
+}
+export async function updateWorkflowRunMetadata(
+  id: string,
+  input: { expectedRevision: number; name: string; description: string },
+) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/metadata",
+      { method: "PATCH", body: encryptRequestPayload(WorkflowRunMetadataSchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function setWorkflowRunArchived(
+  id: string,
+  input: { expectedRevision: number; archive: boolean },
+) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/archive",
+      { method: "POST", body: encryptRequestPayload(WorkflowRunArchiveSchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function controlWorkflowRun(
+  id: string,
+  action:
+    | "start"
+    | "retry"
+    | "cancel"
+    | "pause"
+    | "resume"
+    | "reconcile"
+    | "execute-script"
+    | "retry-task"
+    | "rework-task",
+  expectedRevision: number,
+  taskId?: string,
+) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/actions",
+      {
+        method: "POST",
+        body: encryptRequestPayload(
+          WorkflowLightDraftCancelSchema.parse({ action, expectedRevision, taskId }),
+        ),
+      },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+export async function decideWorkflowRun(id: string, input: WorkflowLightDecision) {
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/decisions",
+      { method: "POST", body: encryptRequestPayload(WorkflowLightDecisionSchema.parse(input)) },
+      WorkflowLightRunResponseSchema.parse,
+    )
+  ).run;
+}
+
 export async function listBots(): Promise<Bot[]> {
   return (await request(apiPaths.bots, undefined, ListBotsResponseSchema.parse)).bots;
+}
+
+export async function listBotsIncludingArchived(): Promise<Bot[]> {
+  return (
+    await request(`${apiPaths.bots}?includeArchived=true`, undefined, ListBotsResponseSchema.parse)
+  ).bots;
+}
+
+export async function archiveBot(botId: string): Promise<Bot> {
+  return (await request(apiPaths.botArchive(botId), { method: "POST" }, BotResponseSchema.parse))
+    .bot;
+}
+
+export async function restoreBot(botId: string): Promise<Bot> {
+  return (await request(apiPaths.botRestore(botId), { method: "POST" }, BotResponseSchema.parse))
+    .bot;
 }
 
 export async function createBot(draft: BotDraft): Promise<Bot> {
@@ -697,6 +1123,10 @@ export async function listBotConversations(): Promise<BotConversation[]> {
   ).conversations;
 }
 
+export async function listBotSessionBindings() {
+  return (await request("/v1/session-bindings", undefined, BotSessionBindingsResponseSchema.parse))
+    .sessions;
+}
 export async function getBotConversation(conversationId: string): Promise<BotConversation> {
   return (
     await request(
@@ -762,7 +1192,7 @@ export async function resetBotConversationContext(conversationId: string) {
 
 export async function createBotConversation(
   draft:
-    | { kind: "direct"; botId: string }
+    | { kind: "direct"; botId: string; workspacePath?: string }
     | {
         kind: "group";
         name: string;

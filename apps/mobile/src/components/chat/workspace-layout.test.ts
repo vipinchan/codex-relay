@@ -9,6 +9,7 @@ import {
   clampSidebarWidth,
   resolveBreakpoint,
   shouldShowDesktopWorkspace,
+  shouldShowDesktopNavigation,
   shouldShowThreeColumnDesktop,
   titlebarInset,
 } from "./workspace-layout";
@@ -23,6 +24,16 @@ describe("workspace-layout", () => {
     expect(resolveBreakpoint(1199)).toBe("wide");
     expect(resolveBreakpoint(1200)).toBe("desktop");
     expect(resolveBreakpoint(1920)).toBe("desktop");
+  });
+
+  it("uses the same responsive desktop shell in wide Web and Mac, not on phone", () => {
+    expect(shouldShowDesktopNavigation(1440, false, true)).toBe(true);
+    expect(shouldShowDesktopNavigation(1024, false, true)).toBe(true);
+    expect(shouldShowDesktopNavigation(780, false, true)).toBe(false);
+    expect(shouldShowDesktopNavigation(390, true, false)).toBe(false);
+    expect(shouldShowDesktopNavigation(1440, false, false)).toBe(false);
+    expect(shouldShowDesktopWorkspace(1440, false, false, true)).toBe(true);
+    expect(shouldShowDesktopWorkspace(390, false, false, true)).toBe(false);
   });
 
   it("determines when to show desktop workspace", () => {

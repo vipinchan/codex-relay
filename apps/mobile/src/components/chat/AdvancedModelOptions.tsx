@@ -1,3 +1,5 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
+import { modelPickerLabel } from "./model-picker-labels";
 import { useTheme } from "@/hooks/use-theme";
 import type { CodexModel, ReasoningEffort } from "codex-relay/api-schema";
 
@@ -38,6 +40,7 @@ export function AdvancedModelOptions({
   selectedServiceTier: string | undefined;
 }) {
   const theme = useTheme();
+  const label = (value: string) => modelPickerLabel(value, isChineseAppLocale);
   const reasoningOptions = reasoningDisplayOptions(
     activeModel,
     Boolean(selectedModel && !activeModel),
@@ -54,9 +57,9 @@ export function AdvancedModelOptions({
     <>
       <AdvancedSummaryRow
         expanded={activeSection === "model"}
-        label="Model"
+        label={label("Model")}
         onPress={() => toggleSection("model")}
-        value={shortModelLabel(activeModel, selectedModel)}
+        value={shortModelLabel(activeModel, selectedModel ?? label("Default"))}
       />
       {activeSection === "model"
         ? models.map((model) => {
@@ -64,7 +67,7 @@ export function AdvancedModelOptions({
             return (
               <SheetActionRow
                 key={model.model}
-                accessibilityLabel={`Model ${model.displayName}`}
+                accessibilityLabel={`${label("Model")} ${model.displayName}`}
                 icon="model"
                 onPress={() =>
                   onModelSelect(
@@ -84,9 +87,9 @@ export function AdvancedModelOptions({
 
       <AdvancedSummaryRow
         expanded={activeSection === "effort"}
-        label="Effort"
+        label={label("Effort")}
         onPress={() => toggleSection("effort")}
-        value={selectedReasoningEffort ? reasoningTitle(selectedReasoningEffort) : "Default"}
+        value={selectedReasoningEffort ? label(reasoningTitle(selectedReasoningEffort)) : label("Default")}
       />
       {activeSection === "effort" && reasoningOptions.length > 0 ? (
         <>
@@ -95,13 +98,13 @@ export function AdvancedModelOptions({
             return (
               <SheetActionRow
                 key={option.value}
-                accessibilityLabel={`Effort ${option.label}`}
+                accessibilityLabel={`${label("Effort")} ${label(option.label)}`}
                 icon="controls"
                 onPress={() => onReasoningSelect(option.value)}
                 selected={selected}
-                subtitle={option.subtitle}
+                subtitle={option.subtitle ? label(option.subtitle) : undefined}
                 subtitleNumberOfLines={2}
-                title={option.label}
+                title={label(option.label)}
                 trailing={<SheetSelectedDot selected={selected} />}
               />
             );
@@ -111,9 +114,9 @@ export function AdvancedModelOptions({
 
       <AdvancedSummaryRow
         expanded={activeSection === "speed"}
-        label="Speed"
+        label={label("Speed")}
         onPress={() => toggleSection("speed")}
-        value={speedLabel}
+        value={label(speedLabel)}
       />
       {activeSection === "speed"
         ? speedOptions.map((option) => {
@@ -121,16 +124,16 @@ export function AdvancedModelOptions({
             return (
               <SheetActionRow
                 key={option.value ?? "standard"}
-                accessibilityLabel={`Speed ${option.label}`}
+                accessibilityLabel={`${label("Speed")} ${label(option.label)}`}
                 icon={option.value ? "fast" : "controls"}
                 iconBackgroundColor={option.value ? theme.warningSoft : undefined}
                 iconTintColor={option.value ? theme.warning : undefined}
                 onPress={() => onServiceTierChange(option.value)}
                 selected={selected}
                 selectedTitleColor={option.value ? theme.warning : undefined}
-                subtitle={option.subtitle}
+                subtitle={option.subtitle ? label(option.subtitle) : undefined}
                 subtitleNumberOfLines={2}
-                title={option.label}
+                title={label(option.label)}
                 trailing={<SheetSelectedDot selected={selected} />}
               />
             );

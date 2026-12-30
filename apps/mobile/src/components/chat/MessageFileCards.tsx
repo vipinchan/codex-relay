@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import type { MessageFileRequest } from "codex-relay/api-schema";
 import { useMemo, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, View } from "react-native";
@@ -19,7 +20,7 @@ import {
 
 import { externalFileLinks, localFileLinks } from "./message-markdown-content";
 
-const zh = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 const text = (chinese: string, english: string) => (zh ? chinese : english);
 
 export function MessageFileCards({
@@ -56,12 +57,14 @@ export function MessageFileCards({
   );
 }
 
-function LocalFileCard({
+export function LocalFileCard({
   request,
   file,
+  onPreview,
 }: {
   request: MessageFileRequest;
   file: { name: string; extension?: string };
+  onPreview?: () => void;
 }) {
   const key = messageFileKey(request);
   const state = useSyncExternalStore(subscribeMessageFiles, () => getMessageFileState(key));
@@ -98,6 +101,7 @@ function LocalFileCard({
   return (
     <FileCard
       name={file.name}
+      onPreview={onPreview}
       action={action}
       detail={detail}
       disabled={busy && !working && status !== "ready"}
@@ -120,6 +124,7 @@ function FileCard({
   detail,
   action,
   onPress,
+  onPreview,
   disabled,
   indeterminate,
   percent,
@@ -128,27 +133,51 @@ function FileCard({
   detail: string;
   action: string;
   onPress: () => void;
+  onPreview?: () => void;
   disabled?: boolean;
   indeterminate?: boolean;
   percent?: number;
 }) {
   const theme = useTheme();
+  const fileIdentity = (
+    <>
+      <View style={styles.icon}>
+        {indeterminate ? (
+          <ActivityIndicator size="small" color={theme.accentBright} />
+        ) : (
+          <Icon name="file" size={18} tintColor={theme.text} />
+        )}
+      </View>
+      <View style={styles.description}>
+        <ThemedText type="smallBold" numberOfLines={1} ellipsizeMode="middle">
+          {name}
+        </ThemedText>
+        <ThemedText style={styles.detail}>{detail}</ThemedText>
+        {onPreview ? (
+          <ThemedText style={styles.actionText}>{text("预览", "Preview")}</ThemedText>
+        ) : null}
+      </View>
+      {onPreview ? <Icon name="chevronRight" size={15} tintColor={theme.accentBright} /> : null}
+    </>
+  );
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        <View style={styles.icon}>
-          {indeterminate ? (
-            <ActivityIndicator size="small" color={theme.accentBright} />
-          ) : (
-            <Icon name="file" size={18} tintColor={theme.text} />
-          )}
-        </View>
-        <View style={styles.description}>
-          <ThemedText type="smallBold" numberOfLines={1} ellipsizeMode="middle">
-            {name}
-          </ThemedText>
-          <ThemedText style={styles.detail}>{detail}</ThemedText>
-        </View>
+        {onPreview ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${text("预览", "Preview")} ${name}`}
+            onPress={() => {
+              hapticSelection();
+              onPreview();
+            }}
+            style={({ pressed }) => [styles.previewIdentity, pressed && styles.dimmed]}
+          >
+            {fileIdentity}
+          </Pressable>
+        ) : (
+          <View style={styles.previewIdentity}>{fileIdentity}</View>
+        )}
         <Pressable
           accessibilityLabel={`${action} ${name}`}
           accessibilityRole="button"
@@ -224,6 +253,14 @@ const styles = StyleSheet.create((theme) => ({
     padding: 8,
   },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  previewIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+  },
   icon: {
     width: 36,
     height: 36,

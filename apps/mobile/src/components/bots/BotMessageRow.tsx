@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import type { Bot, BotMessage } from "codex-relay/api-schema";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
@@ -15,7 +16,7 @@ import { Text } from "@/components/ui/text";
 import { Fonts } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
-const zh = (Intl.DateTimeFormat().resolvedOptions().locale || "en").toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 const tr = (cn: string, en: string) => (zh ? cn : en);
 
 export function BotMessageRow({
@@ -53,13 +54,15 @@ export function BotMessageRow({
     >
       {!user && !status ? (
         <View style={[styles.senderAvatar, { backgroundColor: bot?.color ?? theme.accent }]}>
-          <Text style={styles.senderInitial}>{(bot?.name ?? "B").slice(0, 1).toUpperCase()}</Text>
+          <Text style={styles.senderInitial}>
+            {(bot?.name ?? runtime?.botName ?? "B").slice(0, 1).toUpperCase()}
+          </Text>
         </View>
       ) : null}
       <View style={styles.messageContent}>
         {!user && !status ? (
           <Text numberOfLines={1} style={styles.senderName}>
-            {bot?.name ?? "BOT"}
+            {bot?.name ?? runtime?.botName ?? "BOT"}
           </Text>
         ) : null}
         <View

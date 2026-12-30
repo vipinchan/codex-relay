@@ -1,27 +1,34 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import { useTheme } from "@/hooks/use-theme";
 import { Tabs, usePathname, useRouter } from "expo-router";
-import { Bot, MessageSquare, Settings } from "lucide-react-native";
+import { Bot, MessageSquare, Settings, Workflow } from "lucide-react-native";
 import { View, useWindowDimensions } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { DesktopNavigationRail, type DesktopTab } from "@/components/chat/DesktopNavigationRail";
-import { BREAKPOINT_WIDE, isMacCatalystPlatform } from "@/components/chat/workspace-layout";
+import { shouldShowDesktopNavigation } from "@/components/chat/workspace-layout";
+import { useState } from "react";
+import {
+  DesktopNavigationProvider,
+  type DesktopSessionPanel,
+} from "@/components/chat/desktop-navigation-context";
 
-const locale = Intl.DateTimeFormat().resolvedOptions().locale || "en";
-const zh = locale.toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 
 export default function MainTabsLayout() {
   const theme = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
-  const isMac = isMacCatalystPlatform();
-  const isDesktop = isMac && width >= BREAKPOINT_WIDE;
+  const isDesktop = shouldShowDesktopNavigation(width);
+  const [panel, setPanel] = useState<DesktopSessionPanel>({ kind: "list" });
 
   const activeTab: DesktopTab = pathname.includes("bots")
     ? "bots"
-    : pathname.includes("settings")
-      ? "settings-tab"
-      : "index";
+    : pathname.includes("workflow")
+      ? "workflow"
+      : pathname.includes("settings")
+        ? "settings-tab"
+        : "index";
 
   const handleSelectTab = (tab: DesktopTab) => {
     if (tab === "index") {
@@ -63,6 +70,13 @@ export default function MainTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="workflow"
+        options={{
+          title: "Workflow",
+          tabBarIcon: ({ color, size }) => <Workflow color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
         name="settings-tab"
         options={{
           title: zh ? "设置" : "Settings",
@@ -72,16 +86,18 @@ export default function MainTabsLayout() {
     </Tabs>
   );
 
-  if (isDesktop) {
-    return (
+  return (
+    <DesktopNavigationProvider
+      value={{ enabled: isDesktop, activeTab, onSelectTab: handleSelectTab, panel, setPanel }}
+    >
       <View style={styles.desktopContainer}>
-        <DesktopNavigationRail activeTab={activeTab} onSelectTab={handleSelectTab} />
+        {isDesktop && activeTab !== "index" && activeTab !== "workflow" && activeTab !== "bots" ? (
+          <DesktopNavigationRail activeTab={activeTab} onSelectTab={handleSelectTab} />
+        ) : null}
         <View style={styles.desktopContent}>{tabsContent}</View>
       </View>
-    );
-  }
-
-  return tabsContent;
+    </DesktopNavigationProvider>
+  );
 }
 
 const styles = StyleSheet.create({

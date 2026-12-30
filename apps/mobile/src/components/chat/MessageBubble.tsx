@@ -14,7 +14,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import { dfetchDownload } from "react-native-direct-fetch";
+import { dfetchDownload } from "@/lib/relay-fetch-adapter";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { StyleSheet } from "react-native-unistyles";
 import { createHighlighterCore } from "shiki/core";

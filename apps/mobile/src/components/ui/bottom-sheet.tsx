@@ -7,7 +7,7 @@ import {
   type BottomSheetBackdropProps,
 } from "@gorhom/bottom-sheet";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, TextInput, View, useWindowDimensions } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -226,7 +226,11 @@ export function AppBottomSheet({
   );
 }
 
-export { BottomSheetTextInput as AppBottomSheetTextInput };
+// Web TextInputState lacks the native currentlyFocusedInput() used by the sheet keyboard handler.
+// The browser does not need the native keyboard-tracking wrapper.
+export const AppBottomSheetTextInput = Platform.OS === "web"
+  ? (TextInput as unknown as typeof BottomSheetTextInput)
+  : BottomSheetTextInput;
 
 async function dismissKeyboardBeforePresent() {
   let timeout: ReturnType<typeof setTimeout> | undefined;

@@ -1,3 +1,4 @@
+import { appText } from "@/lib/app-text";
 import { useTheme } from "@/hooks/use-theme";
 import { useSelector } from "@legendapp/state/react";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -109,7 +110,7 @@ export function ComputerSettings() {
       if (!controller.signal.aborted) closePairing();
     } catch (caught) {
       if (!controller.signal.aborted) {
-        setError(caught instanceof Error ? caught.message : "Pairing failed.");
+        setError(caught instanceof Error ? caught.message : appText("配对失败。", "Pairing failed."));
         setBusy(false);
         setApprovalCode(undefined);
       }
@@ -121,7 +122,7 @@ export function ComputerSettings() {
   async function scan() {
     const allowed = permission?.granted || (await requestPermission()).granted;
     if (!allowed) {
-      setError("Allow camera access or paste the pairing link.");
+      setError(appText("请允许相机访问或粘贴配对链接。", "Allow camera access or paste the pairing link."));
       return;
     }
     if (CameraView.isModernBarcodeScannerAvailable) {
@@ -139,8 +140,8 @@ export function ComputerSettings() {
       setError(undefined);
     } catch (caught) {
       Alert.alert(
-        "Could not update computer",
-        caught instanceof Error ? caught.message : "Try again.",
+        appText("无法更新电脑", "Could not update computer"),
+        caught instanceof Error ? caught.message : appText("请重试。", "Try again."),
       );
     }
   }
@@ -164,12 +165,12 @@ export function ComputerSettings() {
   }
   function confirmRemoval(computer: ComputerProfile) {
     Alert.alert(
-      "Remove computer?",
-      `Remove ${computer.name} and its pairing and local chat state from this phone? Tasks on the Mac keep running.`,
+      appText("移除此电脑？", "Remove computer?"),
+      appText(`从本设备移除 ${computer.name} 的配对及本地会话状态？Mac 上的任务会继续运行。`, `Remove ${computer.name} and its pairing and local chat state from this phone? Tasks on the Mac keep running.`),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: appText("取消", "Cancel"), style: "cancel" },
         {
-          text: "Remove",
+          text: appText("移除", "Remove"),
           style: "destructive",
           onPress: () => {
             setManagedId(undefined);
@@ -183,7 +184,7 @@ export function ComputerSettings() {
   return (
     <View style={styles.section}>
       <ThemedText type="small" themeColor="textSecondary">
-        Computers
+        {appText("电脑", "Computers")}
       </ThemedText>
       <View style={styles.panel}>
         {snapshot.computers.map((computer) => {
@@ -203,9 +204,9 @@ export function ComputerSettings() {
                   {computer.activeUrl}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {selected ? connection.toUpperCase() : "SAVED"}
+                  {selected ? connection === "connected" ? appText("已连接", "CONNECTED") : connection === "checking" ? appText("连接中", "CHECKING") : appText("离线", "OFFLINE") : appText("已保存", "SAVED")}
                   {selected
-                    ? ` · ${computer.connectionMode === "auto" ? "Automatic" : "Fixed address"}`
+                    ? ` · ${computer.connectionMode === "auto" ? appText("自动选择", "Automatic") : appText("固定地址", "Fixed address")}`
                     : ""}
                 </ThemedText>
               </Pressable>
@@ -215,23 +216,23 @@ export function ComputerSettings() {
                 onPress={() => setManagedId(computer.id)}
                 style={styles.button}
               >
-                <ThemedText type="smallBold">Manage</ThemedText>
+                <ThemedText type="smallBold">{appText("管理", "Manage")}</ThemedText>
               </Pressable>
             </View>
           );
         })}
         <SheetActionRow
           icon="newChat"
-          title="Add computer"
-          accessibilityLabel="Add computer"
-          subtitle="Scan a QR code or paste a pairing link"
+          title={appText("添加电脑", "Add computer")}
+          accessibilityLabel={appText("添加电脑", "Add computer")}
+          subtitle={appText("扫描二维码或粘贴配对链接", "Scan a QR code or paste a pairing link")}
           onPress={() => openPairing()}
         />
       </View>
 
       <AppBottomSheet
         visible={!!managed}
-        title={managed?.name ?? "Computer"}
+        title={managed?.name ?? appText("电脑", "Computer")}
         onClose={() => setManagedId(undefined)}
       >
         {managed ? (
@@ -239,8 +240,8 @@ export function ComputerSettings() {
             {managed.id !== active?.id ? (
               <SheetActionRow
                 icon="check"
-                title="Use this computer"
-                accessibilityLabel="Use this computer"
+                title={appText("使用此电脑", "Use this computer")}
+                accessibilityLabel={appText("使用此电脑", "Use this computer")}
                 onPress={() => {
                   activateComputer(managed.id);
                   setManagedId(undefined);
@@ -249,17 +250,17 @@ export function ComputerSettings() {
             ) : null}
             <SheetActionRow
               icon="refresh"
-              title="Automatic address selection"
-              subtitle="LAN first, then Tailscale, then public"
+              title={appText("自动选择地址", "Automatic address selection")}
+              subtitle={appText("优先局域网，其次 Tailscale，再使用公网", "LAN first, then Tailscale, then public")}
               selected={managed.connectionMode === "auto"}
-              accessibilityLabel="Use automatic address selection"
+              accessibilityLabel={appText("使用自动地址选择", "Use automatic address selection")}
               onPress={() => setComputerConnectionMode(managed.id, "auto")}
             />
             {managed.addresses.map((address) => (
               <View key={address}>
                 <SheetActionRow
                   icon="web"
-                  title={`${computerAddressType(address)} address`}
+                  title={appText(`${computerAddressType(address)} 地址`, `${computerAddressType(address)} address`)}
                   subtitle={address}
                   subtitleNumberOfLines={2}
                   selected={managed.activeUrl === address}
@@ -277,7 +278,7 @@ export function ComputerSettings() {
                       )
                     }
                   >
-                    <ThemedText type="small">Edit</ThemedText>
+                    <ThemedText type="small">{appText("编辑", "Edit")}</ThemedText>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -285,7 +286,7 @@ export function ComputerSettings() {
                     onPress={() => attempt(() => removeComputerAddress(managed.id, address))}
                   >
                     <ThemedText type="small" themeColor="textSecondary">
-                      Remove
+                      {appText("移除", "Remove")}
                     </ThemedText>
                   </Pressable>
                 </View>
@@ -293,29 +294,29 @@ export function ComputerSettings() {
             ))}
             <SheetActionRow
               icon="newChat"
-              title="Add address"
-              accessibilityLabel="Add server address"
+              title={appText("添加地址", "Add address")}
+              accessibilityLabel={appText("添加服务地址", "Add server address")}
               onPress={() => edit({ kind: "address", computer: managed })}
             />
             <SheetActionRow
               icon="newChat"
-              title="Rename"
-              accessibilityLabel="Rename computer"
+              title={appText("重命名", "Rename")}
+              accessibilityLabel={appText("重命名电脑", "Rename computer")}
               onPress={() => edit({ kind: "name", computer: managed }, managed.name)}
             />
             {!managed.serverPublicKey ? (
               <SheetActionRow
                 icon="refresh"
-                title="Pair again"
-                subtitle="Replace this migrated pairing after approval"
-                accessibilityLabel="Replace migrated pairing"
+                title={appText("重新配对", "Pair again")}
+                subtitle={appText("审批后替换迁移的配对", "Replace this migrated pairing after approval")}
+                accessibilityLabel={appText("替换迁移的配对", "Replace migrated pairing")}
                 onPress={() => openPairing(managed.id)}
               />
             ) : null}
             <SheetActionRow
               icon="archive"
-              title="Remove computer"
-              accessibilityLabel="Remove computer"
+              title={appText("移除电脑", "Remove computer")}
+              accessibilityLabel={appText("移除电脑", "Remove computer")}
               onPress={() => confirmRemoval(managed)}
             />
           </>
@@ -324,7 +325,7 @@ export function ComputerSettings() {
 
       <AppBottomSheet
         visible={!!editor}
-        title={editor?.kind === "name" ? "Rename computer" : "Server address"}
+        title={editor?.kind === "name" ? appText("重命名电脑", "Rename computer") : appText("服务地址", "Server address")}
         onClose={() => {
           setEditor(undefined);
           setManagedId(editor?.computer.id);
@@ -334,27 +335,27 @@ export function ComputerSettings() {
           value={value}
           onChangeText={setValue}
           style={styles.input}
-          accessibilityLabel={editor?.kind === "name" ? "Computer name" : "Server URL"}
+          accessibilityLabel={editor?.kind === "name" ? appText("电脑名称", "Computer name") : appText("服务地址", "Server URL")}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder={editor?.kind === "name" ? "Computer name" : "https://host.example.com:18787"}
+          placeholder={editor?.kind === "name" ? appText("电脑名称", "Computer name") : "https://host.example.com:18787"}
           placeholderTextColor={theme.textSecondary}
         />
         <SheetActionRow
           icon="check"
-          title="Save"
-          accessibilityLabel="Save computer changes"
+          title={appText("保存", "Save")}
+          accessibilityLabel={appText("保存电脑设置", "Save computer changes")}
           onPress={saveEdit}
         />
       </AppBottomSheet>
 
-      <AppBottomSheet visible={adding} title="Add computer" onClose={closePairing}>
+      <AppBottomSheet visible={adding} title={appText("添加电脑", "Add computer")} onClose={closePairing}>
         {approvalCode ? (
           <View style={styles.approval}>
-            <ThemedText type="small">Approve this code on the Mac you are adding:</ThemedText>
+            <ThemedText type="small">{appText("在要添加的 Mac 上确认此验证码：", "Approve this code on the Mac you are adding:")}</ThemedText>
             <ThemedText type="code">{approvalCode}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              Waiting for approval. Your current pairing is kept until this succeeds.
+              {appText("等待审批，成功前保留当前配对。", "Waiting for approval. Your current pairing is kept until this succeeds.")}
             </ThemedText>
           </View>
         ) : (
@@ -363,7 +364,7 @@ export function ComputerSettings() {
               value={pairingLink}
               onChangeText={setPairingLink}
               style={styles.input}
-              accessibilityLabel="Pairing link"
+              accessibilityLabel={appText("配对链接", "Pairing link")}
               autoCapitalize="none"
               autoCorrect={false}
               editable={!busy}
@@ -372,15 +373,15 @@ export function ComputerSettings() {
             />
             <SheetActionRow
               icon="check"
-              title={busy ? "Connecting…" : "Pair using link"}
-              accessibilityLabel="Pair using link"
+              title={busy ? appText("连接中…", "Connecting…") : appText("使用链接配对", "Pair using link")}
+              accessibilityLabel={appText("使用链接配对", "Pair using link")}
               disabled={busy || !pairingLink.trim()}
               onPress={() => void pair(pairingLink)}
             />
             <SheetActionRow
               icon="attach"
-              title="Scan QR code"
-              accessibilityLabel="Scan computer QR code"
+              title={appText("扫描二维码", "Scan QR code")}
+              accessibilityLabel={appText("扫描电脑二维码", "Scan computer QR code")}
               disabled={busy}
               onPress={() => void scan()}
             />
@@ -402,8 +403,8 @@ export function ComputerSettings() {
         ) : null}
         <SheetActionRow
           icon="back"
-          title="Cancel"
-          accessibilityLabel="Cancel pairing"
+          title={appText("取消", "Cancel")}
+          accessibilityLabel={appText("取消配对", "Cancel pairing")}
           onPress={closePairing}
         />
       </AppBottomSheet>

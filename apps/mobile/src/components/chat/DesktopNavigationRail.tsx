@@ -1,23 +1,25 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import React from "react";
-import { View } from "react-native";
+import { View, Text } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Bot, MessageSquare, Settings } from "lucide-react-native";
+import { Bot, MessageSquare, Settings, Workflow } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { HoverablePressable } from "@/components/ui/hoverable-pressable";
 import { MAC_ICON_RAIL_WIDTH, titlebarInset } from "./workspace-layout";
 
-export type DesktopTab = "index" | "bots" | "settings-tab";
+export type DesktopTab = "index" | "bots" | "workflow" | "settings-tab";
 
-const locale = Intl.DateTimeFormat().resolvedOptions().locale || "en";
-const zh = locale.toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 
 export function DesktopNavigationRail({
   activeTab,
   onSelectTab,
+  layout = "rail",
 }: {
   activeTab: DesktopTab;
   onSelectTab: (tab: DesktopTab) => void;
+  layout?: "rail" | "footer";
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -34,6 +36,11 @@ export function DesktopNavigationRail({
       icon: Bot,
     },
     {
+      id: "workflow",
+      label: "Workflow",
+      icon: Workflow,
+    },
+    {
       id: "settings-tab",
       label: zh ? "设置" : "Settings",
       icon: Settings,
@@ -41,8 +48,14 @@ export function DesktopNavigationRail({
   ];
 
   return (
-    <View style={[styles.rail, { paddingTop: titlebarInset(insets.top) + 12 }]}>
-      <View style={styles.itemsContainer}>
+    <View
+      style={
+        layout === "footer"
+          ? styles.footer
+          : [styles.rail, { paddingTop: titlebarInset(insets.top) + 12 }]
+      }
+    >
+      <View style={layout === "footer" ? styles.footerItems : styles.itemsContainer}>
         {items.map((item) => {
           const isActive = activeTab === item.id;
           const IconComponent = item.icon;
@@ -53,18 +66,25 @@ export function DesktopNavigationRail({
               key={item.id}
               accessibilityLabel={item.label}
               accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
               onPress={() => onSelectTab(item.id)}
               style={({ pressed, hovered }) => [
                 styles.itemButton,
+                layout === "footer" && styles.footerButton,
                 isActive && { backgroundColor: theme.backgroundElement },
                 hovered && !isActive && { backgroundColor: theme.tintSoft },
                 pressed && { opacity: 0.75 },
               ]}
             >
-              {isActive ? (
+              {isActive && layout === "rail" ? (
                 <View style={[styles.activeIndicator, { backgroundColor: theme.accent }]} />
               ) : null}
-              <IconComponent color={color} size={22} />
+              <IconComponent color={color} size={layout === "footer" ? 18 : 22} />
+              {layout === "footer" ? (
+                <Text numberOfLines={1} style={{ color, fontSize: 10, fontWeight: "600" }}>
+                  {item.label}
+                </Text>
+              ) : null}
             </HoverablePressable>
           );
         })}
@@ -83,6 +103,20 @@ const styles = StyleSheet.create((theme) => ({
     paddingBottom: 16,
     zIndex: 10,
   },
+  footer: {
+    backgroundColor: theme.backgroundAlt,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.borderSubtle,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  footerItems: {
+    flexDirection: "row",
+    gap: 3,
+    alignItems: "center",
+    justifyContent: "space-around",
+  },
+  footerButton: { flex: 1, minWidth: 0, width: undefined, height: 48, gap: 3 },
   itemsContainer: {
     width: "100%",
     alignItems: "center",

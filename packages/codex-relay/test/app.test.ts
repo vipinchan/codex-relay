@@ -6390,6 +6390,65 @@ describe("Codex Relay server routes", () => {
     expect(body).toContain('"state":"completed"');
   });
 
+  it("opens a freshly created empty app-server thread when paginated history has no source rollout", async () => {
+    const workspacePath = await mkdtemp(join(tmpdir(), "codex-relay-workspace-"));
+    const fresh = appServerHistoryThread({
+      id: "app-thread-fresh",
+      name: "New chat",
+      turns: [],
+      workspacePath,
+    });
+    const old = appServerHistoryThread({
+      id: "app-thread-old",
+      name: "Old chat",
+      turns: [],
+      workspacePath,
+    });
+    const handlers = new Set<(notification: unknown) => void>();
+    const appServer = {
+      onNotification(handler: (notification: unknown) => void) {
+        handlers.add(handler);
+        return () => handlers.delete(handler);
+      },
+      onRequest() {
+        return () => undefined;
+      },
+      startThread: vi.fn<() => Promise<typeof fresh>>(async () => fresh),
+      readThread: vi.fn<(id: string) => Promise<typeof fresh>>(async (id) =>
+        id === fresh.id ? fresh : old,
+      ),
+      listThreadTurns: vi.fn<(id: string) => Promise<never>>(async (id) => {
+        throw new Error(`invalid paginated history lineage for ${id}: missing source rollout`);
+      }),
+    };
+    const app = createApp({
+      appServer: appServer as never,
+      codex: createMockCodex(),
+      workspacePath,
+    });
+    const created = await app.request("/v1/threads", {
+      method: "POST",
+      body: JSON.stringify({ title: "New chat" }),
+      headers: { "content-type": "application/json" },
+    });
+    expect(created.status).toBe(201);
+    const detail = await app.request("/v1/threads/app-thread-fresh?limit=20");
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      thread: { id: fresh.id, messageCount: 0 },
+      messages: [],
+      olderMessagesCursor: null,
+    });
+    // Do not disguise loss/corruption of a pre-existing conversation as empty.
+    const existing = await app.request("/v1/threads/app-thread-old?limit=20");
+    expect(existing.status).toBe(502);
+    expect(await existing.json()).toMatchObject({ error: { code: "history_unavailable" } });
+    for (const handler of handlers)
+      handler({ method: "turn/started", params: { threadId: fresh.id } });
+    const active = await app.request("/v1/threads/app-thread-fresh?limit=20");
+    expect(active.status).toBe(502);
+  });
+
   it("starts the first streamed turn when an app-server thread is not materialized yet", async () => {
     const workspacePath = await mkdtemp(join(tmpdir(), "codex-relay-workspace-"));
     const notificationHandlers = new Set<(notification: unknown) => void>();

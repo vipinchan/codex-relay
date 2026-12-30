@@ -16,6 +16,8 @@ import {
   getBotConversationRuntime as rawGetBotConversationRuntime,
   getBotDefinition as rawGetBotDefinition,
   getCodexRelayCacheIdentity,
+  getWorkflowRun as rawGetWorkflowRun,
+  listBotSessionBindings as rawListBotSessionBindings,
   resetBotConversationContext as rawResetBotConversationContext,
   resetBotConversationPreferences as rawResetBotConversationPreferences,
   updateBot as rawUpdateBot,
@@ -36,14 +38,20 @@ type PreviewTab = "definition" | "files" | "document";
 export function BotPreviewScreen({
   conversationId,
   filePath,
+  memberBotId,
+  memberThreadId,
 }: {
   conversationId: string;
   filePath?: string;
+  memberBotId?: string;
+  memberThreadId?: string;
 }) {
   const {
     getBotConversation,
     getBotConversationRuntime,
     getBotDefinition,
+    getWorkflowRun,
+    listBotSessionBindings,
     resetBotConversationContext,
     resetBotConversationPreferences,
     updateBot,
@@ -51,6 +59,8 @@ export function BotPreviewScreen({
     getBotConversation: rawGetBotConversation,
     getBotConversationRuntime: rawGetBotConversationRuntime,
     getBotDefinition: rawGetBotDefinition,
+    getWorkflowRun: rawGetWorkflowRun,
+    listBotSessionBindings: rawListBotSessionBindings,
     resetBotConversationContext: rawResetBotConversationContext,
     resetBotConversationPreferences: rawResetBotConversationPreferences,
     updateBot: rawUpdateBot,
@@ -69,6 +79,23 @@ export function BotPreviewScreen({
     enabled: focused,
   });
   const conversation = conversationQuery.data;
+  const workflowReadOnly = !!conversation?.workflow;
+  const runId = conversation?.workflow?.runId;
+  const runQuery = useQuery({
+    queryKey: ["workflow-run", serverUrl, runId],
+    queryFn: () => getWorkflowRun(runId!),
+    enabled: !!runId && focused,
+  });
+  const groupMemberQuery = useQuery({
+    queryKey: ["session-bindings", serverUrl],
+    queryFn: listBotSessionBindings,
+    enabled: conversation?.kind === "group" && !!memberBotId && !!memberThreadId && focused,
+  });
+  const groupMemberBinding = groupMemberQuery.data?.find(
+    (b) => b.kind === "group" && b.conversationId === conversationId &&
+      b.botId === memberBotId && b.threadId === memberThreadId,
+  );
+
   const botId = conversation?.kind === "direct" ? conversation.botId : null;
   const definitionQuery = useQuery({
     queryKey: ["bot-definition", serverUrl, botId],
@@ -88,7 +115,7 @@ export function BotPreviewScreen({
   const activeRevision = runtime?.active?.definitionRevision;
   const nextRevision = runtime?.next?.definitionRevision;
   const latestRevision = definition?.status === "valid" ? definition.revision : undefined;
-  const canReset = runtime?.runtimeState === "idle" && !!runtime.threadId;
+  const canReset = !workflowReadOnly && runtime?.runtimeState === "idle" && !!runtime.threadId;
   const markdownPath = filePath
     ? botPreviewMarkdownPath(filePath, conversation?.workspacePath)
     : undefined;
@@ -99,6 +126,7 @@ export function BotPreviewScreen({
       void queryClient.invalidateQueries({
         queryKey: ["bot-conversation", serverUrl, conversationId],
       });
+      if (runId) void queryClient.invalidateQueries({ queryKey: ["workflow-run", serverUrl, runId] });
       if (botId) {
         void queryClient.invalidateQueries({ queryKey: ["bot-definition", serverUrl, botId] });
         void queryClient.invalidateQueries({
@@ -106,10 +134,12 @@ export function BotPreviewScreen({
         });
       }
       return () => setFocused(false);
-    }, [botId, conversationId, queryClient, serverUrl]),
+    }, [botId, conversationId, queryClient, serverUrl, runId]),
   );
   const hasSessionPreferences =
-    !!conversation && Object.values(conversation.preferences).some((value) => value !== undefined);
+    !workflowReadOnly &&
+    !!conversation &&
+    Object.values(conversation.preferences).some((value) => value !== undefined);
 
   async function restoreBotDefaults() {
     if (!hasSessionPreferences || updatingDefaults) return;
@@ -220,6 +250,8 @@ export function BotPreviewScreen({
         key={`${serverUrl}:${conversationId}`}
         conversation={conversation}
         filePath={filePath}
+        memberBinding={groupMemberBinding}
+        memberSession={!!memberBotId && !!memberThreadId}
       />
     );
   }
@@ -253,12 +285,35 @@ export function BotPreviewScreen({
         )
       ) : tab === "files" ? (
         conversation?.workspacePath ? (
-          <FileWorkspacePreviewTab workspacePath={conversation.workspacePath} />
+          <FileWorkspacePreviewTab
+            workspacePath={conversation.workspacePath}
+            readOnly={workflowReadOnly}
+          />
         ) : (
           <Text style={styles.hint}>{botText("正在读取工作区…", "Loading workspace…")}</Text>
         )
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
+          {botId ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.cardTitle}>{botText("会话归属", "Session associations")}</Text>
+              <BotRow
+                title={botText("关联 BOT", "Associated BOT")}
+                subtitle={definition?.definition.name ?? botText("查看 BOT 资料", "View BOT profile")}
+                onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId } })}
+              />
+              {runId ? (
+                <BotRow
+                  title={botText("关联 Workflow 实例", "Associated Workflow instance")}
+                  subtitle={runQuery.data?.name
+                    ? [runQuery.data.name, runQuery.data.stages.find((stage) => stage.id === conversation?.workflow?.stageId)?.name].filter(Boolean).join(" · ")
+                    : botText("实例归属待确认", "Instance details unavailable")}
+                  onPress={() => router.push({ pathname: "/workflow-run/[id]", params: { id: runId } })}
+                />
+              ) : null}
+              {!runId && workflowReadOnly ? <Text style={styles.hint}>{botText("实例归属待确认", "Instance association unconfirmed")}</Text> : null}
+            </View>
+          ) : null}
           {definitionQuery.isLoading || runtimeQuery.isLoading ? (
             <ActivityIndicator color={theme.powerBlue} />
           ) : null}
@@ -282,30 +337,41 @@ export function BotPreviewScreen({
                   {definition.error}
                 </Text>
               ) : null}
-              <BotRow
-                title={botText("表单编辑", "Edit BOT settings")}
-                subtitle={botText(
-                  "角色、模型和常用技能与插件",
-                  "Role, model, preferred skills and plugins",
-                )}
-                onPress={() => router.push({ pathname: "/bot/[botId]/edit", params: { botId } })}
-                leading={<Icon name="controls" size={20} tintColor={theme.powerBlue} />}
-              />
+              {workflowReadOnly ? (
+                <Text style={styles.hint}>
+                  {botText(
+                    "Workflow 会话预览只读，请在 BOT 或实例入口管理。",
+                    "Workflow session preview is read-only. Manage from BOT or instance.",
+                  )}
+                </Text>
+              ) : (
+                <BotRow
+                  title={botText("表单编辑", "Edit BOT settings")}
+                  subtitle={botText(
+                    "角色、模型和常用技能与插件",
+                    "Role, model, preferred skills and plugins",
+                  )}
+                  onPress={() => router.push({ pathname: "/bot/[botId]/edit", params: { botId } })}
+                  leading={<Icon name="controls" size={20} tintColor={theme.powerBlue} />}
+                />
+              )}
               <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
                 <View style={styles.cardHeading}>
                   <Text style={[styles.cardTitle, { color: theme.text }]}>
                     {botText("角色说明", "Role instructions")}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() =>
-                      router.push({ pathname: "/bot/[botId]/definition", params: { botId } })
-                    }
-                  >
-                    <Text style={[styles.link, { color: theme.powerBlue }]}>
-                      {botText("编辑原文", "Edit source")}
-                    </Text>
-                  </Pressable>
+                  {!workflowReadOnly ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        router.push({ pathname: "/bot/[botId]/definition", params: { botId } })
+                      }
+                    >
+                      <Text style={[styles.link, { color: theme.powerBlue }]}>
+                        {botText("编辑原文", "Edit source")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
                 {definition.status === "invalid" ? (
                   <Text style={[styles.caption, { color: theme.textSecondary }]}>
@@ -474,22 +540,24 @@ export function BotPreviewScreen({
                         </Pressable>
                       </>
                     ) : null}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: !canReset || resetting }}
-                      disabled={!canReset || resetting}
-                      onPress={() => void resetContext()}
-                      style={styles.resetButton}
-                    >
-                      <Text
-                        style={[
-                          styles.link,
-                          { color: theme.powerBlue, opacity: canReset ? 1 : 0.5 },
-                        ]}
+                    {!workflowReadOnly ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: !canReset || resetting }}
+                        disabled={!canReset || resetting}
+                        onPress={() => void resetContext()}
+                        style={styles.resetButton}
                       >
-                        {botText("重新开始执行上下文", "Restart execution context")}
-                      </Text>
-                    </Pressable>
+                        <Text
+                          style={[
+                            styles.link,
+                            { color: theme.powerBlue, opacity: canReset ? 1 : 0.5 },
+                          ]}
+                        >
+                          {botText("重新开始执行上下文", "Restart execution context")}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     <Text style={[styles.caption, { color: theme.textSecondary }]}>
                       {botText(
                         "保留 BOT 身份、聊天记录和记忆。",

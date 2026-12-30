@@ -30,15 +30,11 @@ export function botHomeSummary(instructions: string): string | undefined {
 }
 
 export async function resolveDirectBotConversation<
-  Conversation extends { kind: "direct" | "group"; botId?: string | null },
->(
-  botId: string,
-  list: () => Promise<Conversation[]>,
-  create: (input: { kind: "direct"; botId: string }) => Promise<Conversation>,
-): Promise<Conversation> {
+  Conversation extends { kind: "direct" | "group"; botId?: string | null; workflow?: unknown },
+>(botId: string, list: () => Promise<Conversation[]>): Promise<Conversation | undefined> {
   const conversations = await list();
-  const existing = conversations.find(
-    (conversation) => conversation.kind === "direct" && conversation.botId === botId,
+  return conversations.find(
+    (conversation) =>
+      conversation.kind === "direct" && conversation.botId === botId && !conversation.workflow,
   );
-  return existing ?? create({ kind: "direct", botId });
 }

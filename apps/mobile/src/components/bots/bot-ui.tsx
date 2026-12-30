@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import type { Bot } from "codex-relay/api-schema";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -13,7 +14,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { botColorPalette } from "@/constants/appearance";
 
 export const botPalette = botColorPalette;
-const zh = (Intl.DateTimeFormat().resolvedOptions().locale || "en").toLowerCase().startsWith("zh");
+const zh = isChineseAppLocale;
 export const botText = (cn: string, en: string) => (zh ? cn : en);
 export const botError = (error: unknown) =>
   error instanceof Error

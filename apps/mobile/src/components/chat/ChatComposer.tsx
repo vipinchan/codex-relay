@@ -24,7 +24,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Pressable, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { Platform, Pressable, TextInput, View, type LayoutChangeEvent } from "react-native";
 import {
   EnrichedMarkdownTextInput,
   type EnrichedMarkdownTextInputInstance,
@@ -2285,21 +2285,37 @@ function ContextUsageRing({
             stroke={theme.backgroundSelected}
             strokeWidth={strokeWidth}
           />
-          <AnimatedCircle
-            animatedProps={progressProps}
-            cx={size / 2}
-            cy={size / 2}
-            fill="none"
-            originX={size / 2}
-            originY={size / 2}
-            r={radius}
-            rotation="-90"
-            stroke={usage ? ringColor : theme.textSecondary}
-            strokeDasharray={`${circumference} ${circumference}`}
-            strokeLinecap="round"
-            strokeWidth={strokeWidth}
-            opacity={usage ? 1 : 0.42}
-          />
+          {Platform.OS === "web" ? (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              fill="none"
+              r={radius}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              stroke={usage ? ringColor : theme.textSecondary}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeDashoffset={circumference * (1 - clamped / 100)}
+              strokeLinecap="round"
+              strokeWidth={strokeWidth}
+              opacity={usage ? 1 : 0.42}
+            />
+          ) : (
+            <AnimatedCircle
+              animatedProps={progressProps}
+              cx={size / 2}
+              cy={size / 2}
+              fill="none"
+              originX={size / 2}
+              originY={size / 2}
+              r={radius}
+              rotation="-90"
+              stroke={usage ? ringColor : theme.textSecondary}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeLinecap="round"
+              strokeWidth={strokeWidth}
+              opacity={usage ? 1 : 0.42}
+            />
+          )}
         </Svg>
         <Text
           adjustsFontSizeToFit

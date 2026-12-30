@@ -2,6 +2,8 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/app-locale", () => ({ appLocale: "en-US", isChineseAppLocale: false }));
+
 const ui = vi.hoisted(() => ({
   stores: new Map<string, Map<string, unknown>>(),
   actions: new Map<string, () => void>(),

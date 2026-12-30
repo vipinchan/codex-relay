@@ -14,7 +14,7 @@ import {
   deleteBotMemory as rawDeleteBotMemory,
   getCodexRelayCacheIdentity,
   listBotMemories as rawListBotMemories,
-  listBots as rawListBots,
+  listBotsIncludingArchived as rawListBots,
   updateBotMemory as rawUpdateBotMemory,
 } from "@/lib/codex-relay-api";
 
@@ -33,7 +33,10 @@ export function BotMemoryScreen({ botId }: { botId: string }) {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const serverUrl = getCodexRelayCacheIdentity();
-  const botsQuery = useQuery({ queryKey: ["bots", serverUrl], queryFn: listBots });
+  const botsQuery = useQuery({
+    queryKey: ["bots", serverUrl, "including-archived"],
+    queryFn: listBots,
+  });
   const memoriesQuery = useQuery({
     queryKey: ["bot-memories", serverUrl, botId],
     queryFn: () => listBotMemories(botId),

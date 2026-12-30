@@ -147,3 +147,64 @@ describe("push notification dispatcher", () => {
     );
   });
 });
+
+it("delivers generic Workflow notices only to explicitly opted-in paired devices and preserves new preference for old clients", async () => {
+  const sessions = await createTursoPairingSessionStore(":memory:");
+  const legacy = {
+    actionRequired: true,
+    includeRemainingUsage: false,
+    turnTerminal: true,
+    platform: "ios" as const,
+  };
+  for (const id of ["opt-in", "legacy"]) {
+    await sessions.createSession(id, { clientSessionId: id, expiresAt: Date.now() + 60_000 });
+    await sessions.upsertPushNotificationSubscription({
+      ...legacy,
+      clientSessionId: id,
+      expoPushToken: "ExponentPushToken[" + id + "]",
+      ...(id === "opt-in" ? { workflowUpdates: true } : {}),
+    });
+  }
+  // A legacy client PUT omits the new field: retain the explicit configuration.
+  await sessions.upsertPushNotificationSubscription({
+    ...legacy,
+    clientSessionId: "opt-in",
+    expoPushToken: "ExponentPushToken[opt-in]",
+  });
+  expect((await sessions.getPushNotificationSubscription("opt-in"))?.workflowUpdates).toBe(true);
+  const sent: RelayPushNotification[] = [];
+  const dispatcher = createPushNotificationDispatcher({
+    sessions,
+    sender: {
+      async send(notices) {
+        sent.push(...notices);
+        return { invalidExpoPushTokens: [] };
+      },
+    },
+  });
+  await dispatcher.dispatch({
+    intent: "workflow_update",
+    workflowRunId: "run1",
+    workflowState: "waiting_review",
+  });
+  expect(sent).toEqual([
+    {
+      body: "Workflow is waiting for your action.",
+      title: "Workflow",
+      data: { intent: "workflow_update", workflowRunId: "run1", workflowState: "waiting_review" },
+      to: "ExponentPushToken[opt-in]",
+    },
+  ]);
+  await sessions.upsertPushNotificationSubscription({
+    ...legacy,
+    clientSessionId: "opt-in",
+    expoPushToken: "ExponentPushToken[opt-in]",
+    workflowUpdates: false,
+  });
+  await dispatcher.dispatch({
+    intent: "workflow_update",
+    workflowRunId: "run1",
+    workflowState: "completed",
+  });
+  expect(sent).toHaveLength(1);
+});

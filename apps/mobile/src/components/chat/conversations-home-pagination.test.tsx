@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   refresh: vi.fn<(client: unknown, options: { refresh: boolean }) => Promise<void>>(),
 }));
 
+vi.mock("@/lib/app-locale", () => ({ appLocale: "en-US", isChineseAppLocale: false }));
 vi.mock("react-native", () => ({
   View: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   Pressable: ({ children, onPress }: React.PropsWithChildren<{ onPress?: () => void }>) => (
@@ -54,12 +55,15 @@ vi.mock("@legendapp/state/react", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({}),
-  useQuery: () => ({
-    data: state.data,
-    error: state.queryError,
-    isFetching: state.fetching,
-    refetch: state.refresh,
-  }),
+  useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+    queryKey[0] === "session-bindings"
+      ? { data: [], refetch: vi.fn() }
+      : {
+          data: state.data,
+          error: state.queryError,
+          isFetching: state.fetching,
+          refetch: state.refresh,
+        },
   useMutation: ({
     mutationFn,
     mutationKey,
@@ -92,7 +96,11 @@ vi.mock("@/components/ui/bottom-sheet", () => ({
   AppBottomSheetTextInput: () => null,
   SheetActionRow: () => null,
 }));
-vi.mock("@/lib/codex-relay-api", () => ({ hasCodexRelaySession: () => true }));
+vi.mock("@/lib/codex-relay-api", () => ({
+  hasCodexRelaySession: () => true,
+  getCodexRelayCacheIdentity: () => "test",
+  listBotSessionBindings: async () => [],
+}));
 vi.mock("@/lib/haptics", () => ({
   hapticLightImpact: vi.fn<() => void>(),
   hapticSelection: vi.fn<() => void>(),

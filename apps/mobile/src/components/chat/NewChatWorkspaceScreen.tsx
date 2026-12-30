@@ -38,11 +38,19 @@ type WorkspaceRow =
 export type NewChatWorkspaceScreenProps = {
   embedded?: boolean;
   onShowSidebar?: () => void;
+  onCreate?: (workspacePath: string) => Promise<void>;
+  onCancel?: () => void;
+  title?: string;
+  createLabel?: string;
 };
 
 export function NewChatWorkspaceScreen({
   embedded = false,
   onShowSidebar,
+  onCreate,
+  onCancel,
+  title = "New Chat",
+  createLabel = "New Chat Here",
 }: NewChatWorkspaceScreenProps = {}) {
   const theme = useTheme();
   const queryClient = useQueryClient();
@@ -60,22 +68,28 @@ export function NewChatWorkspaceScreen({
   });
 
   const createThreadMutation = useMutation({
-    mutationFn: (workspacePath: string) =>
-      createThreadServerState(queryClient, {
-        title: "New chat",
-        workspacePath,
-      }),
+    mutationFn: async (workspacePath: string) => {
+      if (onCreate) {
+        await onCreate(workspacePath);
+        return undefined;
+      }
+      return createThreadServerState(queryClient, { title: "New chat", workspacePath });
+    },
     onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: serverStateKeys.threads() });
-      setActiveThread(response.thread.id);
+      if (response) {
+        await queryClient.invalidateQueries({ queryKey: serverStateKeys.threads() });
+        setActiveThread(response.thread.id);
+      }
       setConnection("connected");
       hapticSuccess();
     },
     onError: (caught) => {
-      setHasPairedSession(hasCodexRelaySession());
       const message =
         caught instanceof Error ? caught.message : "Unable to create a new Codex Relay thread.";
-      setConnection("offline", message);
+      if (!onCreate) {
+        setHasPairedSession(hasCodexRelaySession());
+        setConnection("offline", message);
+      }
       Alert.alert("Couldn’t create chat", message);
     },
     onSettled: () => {
@@ -171,6 +185,10 @@ export function NewChatWorkspaceScreen({
 
   function close() {
     hapticSelection();
+    if (onCancel) {
+      onCancel();
+      return;
+    }
     if (embedded) return;
     router.back();
   }
@@ -204,7 +222,7 @@ export function NewChatWorkspaceScreen({
           {!embedded ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel new chat"
+              accessibilityLabel={createLabel === "New Chat Here" ? "Cancel new chat" : "Cancel"}
               onPress={close}
               style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
             >
@@ -223,7 +241,7 @@ export function NewChatWorkspaceScreen({
             <View style={styles.headerButton} />
           )}
           <View style={styles.headerCopy}>
-            <ThemedText style={styles.title}>New Chat</ThemedText>
+            <ThemedText style={styles.title}>{title}</ThemedText>
             <ThemedText numberOfLines={1} style={styles.subtitle}>
               Choose a working directory
             </ThemedText>
@@ -354,7 +372,9 @@ export function NewChatWorkspaceScreen({
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Create chat in current folder"
+            accessibilityLabel={
+              createLabel === "New Chat Here" ? "Create chat in current folder" : createLabel
+            }
             accessibilityState={{
               disabled: !canCreate,
             }}
@@ -369,7 +389,11 @@ export function NewChatWorkspaceScreen({
             <Icon name="newChat" size={19} tintColor={theme.onAccent} />
             <View style={styles.createCopy}>
               <ThemedText style={styles.createTitle}>
-                {createThreadMutation.isPending ? "Creating…" : "New Chat Here"}
+                {createThreadMutation.isPending
+                  ? createLabel === "New Chat Here"
+                    ? "Creating…"
+                    : "Confirming…"
+                  : createLabel}
               </ThemedText>
               <ThemedText numberOfLines={1} style={styles.createSubtitle}>
                 {currentPath ?? "Choose a folder"}

@@ -7,6 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
   type AccessibilityRole,
+  type AccessibilityState,
 } from "react-native";
 
 export type HoverablePressableState = {
@@ -17,6 +18,7 @@ export type HoverablePressableState = {
 export type HoverablePressableProps = {
   accessibilityLabel?: string;
   accessibilityRole?: AccessibilityRole;
+  accessibilityState?: AccessibilityState;
   children?: ReactNode | ((state: HoverablePressableState) => ReactNode);
   delayLongPress?: number;
   disabled?: boolean;
@@ -35,6 +37,7 @@ export type HoverablePressableProps = {
 export function HoverablePressable({
   accessibilityLabel,
   accessibilityRole = "button",
+  accessibilityState,
   children,
   delayLongPress,
   disabled = false,
@@ -72,6 +75,7 @@ export function HoverablePressable({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityRole}
+      accessibilityState={accessibilityState}
       delayLongPress={delayLongPress}
       disabled={disabled}
       hitSlop={hitSlop}

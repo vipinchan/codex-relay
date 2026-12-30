@@ -4,11 +4,12 @@ import { Uniwind } from "uniwind";
 
 import { Colors, resolveThemeScheme } from "@/constants/theme";
 
+import { applyPlatformAppearance } from "./platform-appearance";
 import { readThemeMode } from "./theme-preference";
 
 const systemColorScheme = Appearance.getColorScheme();
 const initialThemeMode = readThemeMode();
-Appearance.setColorScheme(initialThemeMode === "system" ? "unspecified" : initialThemeMode);
+applyPlatformAppearance(Appearance, initialThemeMode);
 
 StyleSheet.configure({
   settings: {

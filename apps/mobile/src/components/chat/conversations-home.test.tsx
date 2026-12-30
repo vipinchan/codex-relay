@@ -36,7 +36,8 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => queryClient,
   useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) => ({
-    data: queryClient.getQueryData(queryKey),
+    data: queryKey[0] === "session-bindings" ? [] : queryClient.getQueryData(queryKey),
+    refetch: vi.fn(),
   }),
   useMutation: ({
     mutationFn,
@@ -99,6 +100,7 @@ vi.mock("@/lib/haptics", () => ({
 }));
 vi.mock("@/lib/codex-relay-api", () => ({
   hasCodexRelaySession: () => true,
+  listBotSessionBindings: async () => [],
   getCodexRelayServerUrl: () => "http://relay.test",
   getCodexRelayCacheIdentity: () => "http://relay.test",
   archiveThread: ui.archiveThread,

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appearanceDark, appearanceLight } from "@/constants/appearance";
 
+vi.mock("@/lib/app-locale", () => ({ appLocale: "en-US", isChineseAppLocale: false }));
+
 const ui = vi.hoisted(() => ({
   visible: false,
   systemScheme: "dark" as "light" | "dark",

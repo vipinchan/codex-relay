@@ -9,25 +9,52 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Fonts } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { workspaceName } from "@/lib/workspace-name";
 import {
   getCodexRelayCacheIdentity,
-  listBots as rawListBots,
+  listBotsIncludingArchived as rawListBots,
+  listBotConversations as rawListBotConversations,
+  listBotSessionBindings as rawListBotSessionBindings,
   searchBotHistory as rawSearchBotHistory,
 } from "@/lib/codex-relay-api";
 
-import { BotPage, BotPrimaryButton, botError, botText } from "./bot-ui";
+import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
 
 export function BotHistoryScreen({ botId }: { botId: string }) {
-  const { listBots, searchBotHistory } = useComputerOperations({
-    listBots: rawListBots,
-    searchBotHistory: rawSearchBotHistory,
-  });
+  const { listBots, listBotConversations, searchBotHistory, listBotSessionBindings } =
+    useComputerOperations({
+      listBots: rawListBots,
+      listBotConversations: rawListBotConversations,
+      listBotSessionBindings: rawListBotSessionBindings,
+      searchBotHistory: rawSearchBotHistory,
+    });
 
   const theme = useTheme();
   const serverUrl = getCodexRelayCacheIdentity();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const botsQuery = useQuery({ queryKey: ["bots", serverUrl], queryFn: listBots });
+  const botsQuery = useQuery({
+    queryKey: ["bots", serverUrl, "including-archived"],
+    queryFn: listBots,
+  });
+  const conversationsQuery = useQuery({
+    queryKey: ["bot-conversations", serverUrl],
+    queryFn: listBotConversations,
+  });
+  const conversations = (conversationsQuery.data ?? []).filter(
+    (item) => item.kind === "direct" && item.botId === botId,
+  );
+  const bindings = useQuery({
+    queryKey: ["session-bindings", serverUrl],
+    queryFn: listBotSessionBindings,
+  });
+  const directSessions = conversations.filter((c) => !c.workflow);
+  const pipelineSessions = conversations.filter((c) => !!c.workflow);
+  const bindingFor = (id: string) =>
+    (bindings.data ?? []).find((b) => b.conversationId === id && b.botId === botId);
+  const groupSessions = (bindings.data ?? []).filter(
+    (b) => b.botId === botId && b.kind === "group" && b.threadId,
+  );
   const historyQuery = useInfiniteQuery({
     queryKey: ["bot-history", serverUrl, botId, query],
     queryFn: ({ pageParam }) => searchBotHistory(botId, query, pageParam),
@@ -68,6 +95,97 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
           disabled={!draft.trim()}
           onPress={() => setQuery(draft.trim())}
         />
+        {!query ? (
+          <>
+            <Text style={[styles.intro, { color: theme.textSecondary }]}>
+              {botText("独立会话", "Independent sessions")}
+            </Text>
+            {conversationsQuery.isPending ? <ActivityIndicator color={theme.powerBlue} /> : null}
+            {conversationsQuery.error ? (
+              <Pressable onPress={() => void conversationsQuery.refetch()}>
+                <Text style={styles.error}>
+                  {botError(conversationsQuery.error)} · {botText("点击重试", "Tap to retry")}
+                </Text>
+              </Pressable>
+            ) : null}
+            {directSessions.map((conversation) => (
+              <BotRow
+                key={conversation.id}
+                title={`${workspaceName(conversation.workspacePath) ?? botText("工作区", "Workspace")} · ${conversation.name}`}
+                subtitle={
+                  new Date(conversation.updatedAt).toLocaleString() +
+                  " · " +
+                  conversation.workspacePath
+                }
+                onPress={() =>
+                  router.push({
+                    pathname: "/bot-chat/[conversationId]",
+                    params: { conversationId: conversation.id },
+                  })
+                }
+              />
+            ))}
+            {pipelineSessions.length || groupSessions.length ? (
+              <Text style={[styles.intro, { color: theme.textSecondary }]}>
+                {botText("Workflow 关联会话", "Workflow sessions")}
+              </Text>
+            ) : null}
+            {pipelineSessions.map((c) => {
+              const b = bindingFor(c.id);
+              return (
+                <BotRow
+                  key={c.id}
+                  title={b?.ownerName ?? c.name}
+                  subtitle={[
+                    "Pipeline",
+                    b?.stageName,
+                    b?.taskKey,
+                    b?.botName,
+                    workspaceName(c.workspacePath) ?? c.workspacePath,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/bot-chat/[conversationId]",
+                      params: { conversationId: c.id },
+                    })
+                  }
+                />
+              );
+            })}
+            {groupSessions.map((b) => (
+              <BotRow
+                key={b.threadId!}
+                title={b.ownerName ?? b.botName}
+                subtitle={
+                  "Workflow · " +
+                  b.botName +
+                  " · " +
+                  (workspaceName(b.workspacePath) ?? b.workspacePath)
+                }
+                onPress={() =>
+                  router.push({
+                    pathname: "/bot-chat/[conversationId]",
+                    params: {
+                      conversationId: b.conversationId,
+                      memberBotId: b.botId,
+                      memberThreadId: b.threadId!,
+                    },
+                  })
+                }
+              />
+            ))}
+            {!conversationsQuery.isPending &&
+            !conversationsQuery.error &&
+            !conversations.length &&
+            !groupSessions.length ? (
+              <Text style={[styles.empty, { color: theme.textSecondary }]}>
+                {botText("暂无独立会话", "No independent sessions yet")}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
         {historyQuery.isPending && query ? <ActivityIndicator color={theme.powerBlue} /> : null}
         {historyQuery.error ? (
           <Pressable onPress={() => void historyQuery.refetch()}>

@@ -4,7 +4,6 @@ import { botHomeSummary, resolveDirectBotConversation } from "./bot-home";
 
 type TestConversation = { id: string; kind: "direct" | "group"; botId: string };
 type ListConversations = () => Promise<TestConversation[]>;
-type CreateConversation = (input: { kind: "direct"; botId: string }) => Promise<TestConversation>;
 
 describe("botHomeSummary", () => {
   it("uses the first readable sentence rather than role instructions or Markdown headings", () => {
@@ -34,23 +33,30 @@ describe("resolveDirectBotConversation", () => {
         { id: "other", kind: "direct", botId: "other-bot" },
         existing,
       ]);
-    const create = vi.fn<CreateConversation>();
-
-    await expect(resolveDirectBotConversation("bot", list, create)).resolves.toBe(existing);
-    expect(create).not.toHaveBeenCalled();
+    await expect(resolveDirectBotConversation("bot", list)).resolves.toBe(existing);
   });
 
-  it("creates a direct conversation only after the list succeeds and finds no match", async () => {
+  it("never opens a Workflow-owned stage as an ordinary BOT chat", async () => {
+    const workflow = {
+      id: "workflow",
+      kind: "direct" as const,
+      botId: "bot",
+      workflow: { runId: "run" },
+    };
+    const normal = { id: "normal", kind: "direct" as const, botId: "bot" };
+    await expect(
+      resolveDirectBotConversation("bot", async () => [workflow, normal]),
+    ).resolves.toEqual(normal);
+    await expect(
+      resolveDirectBotConversation("bot", async () => [workflow]),
+    ).resolves.toBeUndefined();
+  });
+  it("returns no conversation when no match exists so the caller can request a workspace", async () => {
     const offline = new Error("Offline");
-    const created = { id: "new-chat", kind: "direct", botId: "bot" } as const;
     const list = vi.fn<ListConversations>();
     list.mockRejectedValueOnce(offline);
     list.mockResolvedValueOnce([]);
-    const create = vi.fn<CreateConversation>().mockResolvedValue(created);
-
-    await expect(resolveDirectBotConversation("bot", list, create)).rejects.toBe(offline);
-    expect(create).not.toHaveBeenCalled();
-    await expect(resolveDirectBotConversation("bot", list, create)).resolves.toBe(created);
-    expect(create).toHaveBeenCalledExactlyOnceWith({ kind: "direct", botId: "bot" });
+    await expect(resolveDirectBotConversation("bot", list)).rejects.toBe(offline);
+    await expect(resolveDirectBotConversation("bot", list)).resolves.toBeUndefined();
   });
 });

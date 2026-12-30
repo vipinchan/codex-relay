@@ -15,6 +15,7 @@ vi.mock("@/hooks/use-theme", () => ({
 vi.mock("@/components/chat/DesktopNavigationRail", () => ({
   DesktopNavigationRail: () => null,
 }));
+vi.mock("@/lib/app-locale", () => ({ appLocale: "en-US", isChineseAppLocale: false }));
 vi.mock("react-native", () => ({
   View: ({ children }: { children: React.ReactNode }) => children,
   useWindowDimensions: () => ({ width: 375, height: 812 }),

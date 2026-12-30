@@ -114,6 +114,7 @@ export const BotSchema = z.object({
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   deletedAt: IsoDateTimeSchema.nullable(),
+  archivedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export const BotDefinitionSchema = BotSchema.pick({
   name: true,
@@ -197,9 +198,31 @@ export const BotConversationSchema = z.object({
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   deletedAt: IsoDateTimeSchema.nullable(),
+  groupTemplate: z
+    .object({
+      templateId: z.string().uuid(),
+      templateVersion: z.number().int().positive(),
+      preflightDigest: z.string().nullable().optional(),
+      workspaceIdentity: z.string().nullable().optional(),
+    })
+    .optional(),
+  workflow: z
+    .object({
+      runId: z.string().uuid(),
+      stageId: z.string().uuid(),
+      attemptId: z.string().uuid(),
+      taskId: z.string().uuid().nullable().optional(),
+      supplementTurnId: z.string().nullable().optional(),
+      collaborationTurnId: z.string().nullable().optional(),
+    })
+    .optional(),
 });
 export const CreateBotConversationRequestSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("direct"), botId: z.string().uuid() }),
+  z.object({
+    kind: z.literal("direct"),
+    botId: z.string().uuid(),
+    workspacePath: z.string().trim().min(1).optional(),
+  }),
   z.object({
     kind: z.literal("group"),
     name: z.string().trim().min(1).max(120),
@@ -227,6 +250,7 @@ export const ListBotConversationsResponseSchema = z.object({
 
 export const BotMessageRuntimeSchema = z.object({
   threadId: z.string().optional(),
+  workspacePath: z.string().optional(),
   botName: z.string().optional(),
   instructions: z.string().optional(),
   preferredSkills: z.array(z.string()).optional(),
@@ -328,11 +352,16 @@ export type BotMessage = z.infer<typeof BotMessageSchema>;
 export type BotMessageRuntime = z.infer<typeof BotMessageRuntimeSchema>;
 export type BotMemory = z.infer<typeof BotMemorySchema>;
 
-export const PushNotificationIntentSchema = z.enum(["turn_terminal", "action_required"]);
+export const PushNotificationIntentSchema = z.enum([
+  "turn_terminal",
+  "action_required",
+  "workflow_update",
+]);
 
 export const PushNotificationPreferencesSchema = z.object({
   actionRequired: z.boolean(),
   includeRemainingUsage: z.boolean().default(false),
+  workflowUpdates: z.boolean().optional(),
   turnTerminal: z.boolean(),
 });
 
@@ -557,7 +586,7 @@ export const ChatMessageSchema = z.object({
 export const messageFileSizeLimit = 200 * 1024 * 1024;
 export const messageFileChunkSize = 512 * 1024;
 export const MessageFileRequestSchema = z.object({
-  source: z.enum(["session", "bot"]),
+  source: z.enum(["session", "bot", "artifact"]),
   conversationId: z.string().min(1).max(256),
   messageId: z.string().min(1).max(256),
   path: z.string().min(1).max(4096),
@@ -1439,6 +1468,8 @@ export const apiPaths = {
     `/v1/attachments/images/${encodeURIComponent(attachmentId)}`,
   bots: "/v1/bots",
   bot: (botId: string) => `/v1/bots/${encodeURIComponent(botId)}`,
+  botArchive: (botId: string) => `/v1/bots/${encodeURIComponent(botId)}/archive`,
+  botRestore: (botId: string) => `/v1/bots/${encodeURIComponent(botId)}/restore`,
   botDefinition: (botId: string) => `/v1/bots/${encodeURIComponent(botId)}/definition`,
   botPlugins: "/v1/bots/plugins",
   botHistory: (botId: string) => `/v1/bots/${encodeURIComponent(botId)}/history`,
@@ -2039,6 +2070,7 @@ export function createOpenApiDocument() {
           properties: {
             actionRequired: { type: "boolean" },
             includeRemainingUsage: { type: "boolean", default: false },
+            workflowUpdates: { type: "boolean", default: false },
             turnTerminal: { type: "boolean" },
           },
         },
@@ -2441,3 +2473,785 @@ function jsonResponse(schemaName: string) {
     },
   };
 }
+
+const RequestId = z.string().trim().min(1).max(200);
+const Name = z.string().trim().min(1).max(120);
+export const ArtifactRelativePathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(
+    (p) =>
+      !p.startsWith("/") &&
+      !p.includes("\\") &&
+      !p.includes("\0") &&
+      p.split("/").every((x) => x !== "" && x !== "." && x !== ".."),
+    "Use a relative file path inside the stage workspace.",
+  );
+// All output declarations represent files, never directory roots. Reject a
+// file and any of its descendants in one candidate before an agent runs.
+export function workflowOutputPathsDisjoint(paths: string[]) {
+  const seen = new Set(paths);
+  if (seen.size !== paths.length) return false;
+  return paths.every((path) => {
+    const pieces = path.split("/");
+    return pieces.every((_, i) => i === 0 || !seen.has(pieces.slice(0, i).join("/")));
+  });
+}
+export const WorkflowArtifactSchema = z.object({
+  path: ArtifactRelativePathSchema,
+  size: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(128 * 1024 * 1024),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  snapshotPath: z.string().min(1),
+});
+export const WorkflowArtifactPreviewSchema = z.object({
+  artifact: WorkflowArtifactSchema,
+  preview: z.string().nullable(),
+});
+export const WorkflowReviewerVerdictSchema = z
+  .object({
+    artifactDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    decision: z.enum(["pass", "fail"]),
+    reason: z.string().trim().min(1).max(10000),
+  })
+  .strict();
+export const WorkflowReviewerEvidenceSchema = z.object({
+  id: z.string().uuid(),
+  botId: z.string().uuid(),
+  conversationId: z.string().uuid(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  phase: z.enum(["reserved", "sent_unknown", "acknowledged", "terminal", "blocked", "failed"]),
+  targetDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  decision: z.enum(["pass", "fail"]).nullable(),
+  reason: z.string().nullable(),
+  text: z.string().nullable(),
+});
+export const WorkflowMachineValidatorIdSchema = z.enum(["json-object-v1", "nonempty-files-v1"]);
+export const WorkflowMachineEvidenceSchema = z.object({
+  validatorId: WorkflowMachineValidatorIdSchema,
+  targetDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  decision: z.enum(["pass", "fail"]),
+  reason: z.string(),
+});
+const WorkflowRoleSlotIdSchema = z.string().regex(/^[A-Za-z0-9:_-]{1,80}$/);
+export const WorkflowRoleBindingsSchema = z
+  .record(WorkflowRoleSlotIdSchema, z.string().uuid())
+  .refine((x) => Object.keys(x).length <= 60);
+// A whole-stage reference includes the accepted text and file set. A file
+// reference includes exactly that declared snapshot; omission preserves legacy handoff.
+const WorkflowInputRefsSchema = z
+  .array(
+    z
+      .object({
+        sourceStageIndex: z.number().int().min(0).max(29),
+        path: ArtifactRelativePathSchema.optional(),
+      })
+      .strict(),
+  )
+  .max(60)
+  .optional();
+export const WorkflowLightStageDefinitionSchema = z
+  .object({
+    name: Name,
+    botId: z.string().uuid().optional(),
+    producerSlotId: WorkflowRoleSlotIdSchema.optional(),
+    lockProducer: z.boolean().optional(),
+    executorKind: z.enum(["agent", "manual", "script"]).optional(),
+    interactionMode: z.enum(["automatic", "collaborative"]).optional(),
+    script: z
+      .object({
+        command: z.array(z.string().min(1).max(4000)).min(1).max(50),
+        timeoutMs: z.number().int().min(1000).max(600000),
+        contractId: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    instructions: z.string().trim().min(1).max(20_000),
+    requireApproval: z.boolean().default(true),
+    autoReworkLimit: z.number().int().min(0).max(3).optional(),
+    validatorId: WorkflowMachineValidatorIdSchema.optional(),
+    fanout: z
+      .object({
+        sourceStageIndex: z.number().int().min(0).max(29),
+        manifestPath: ArtifactRelativePathSchema,
+        concurrencyLimit: z.number().int().min(1).max(4),
+      })
+      .strict()
+      .optional(),
+    reviewer: z
+      .object({
+        botId: z.string().uuid(),
+        criteria: z.string().trim().min(1).max(10000),
+        slotId: WorkflowRoleSlotIdSchema.optional(),
+        locked: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    inputRefs: WorkflowInputRefsSchema,
+    outputFiles: z
+      .array(ArtifactRelativePathSchema)
+      .max(30)
+      .refine((paths) => new Set(paths).size === paths.length)
+      .optional(),
+  })
+  .strict();
+export function workflowInputRefsValid(
+  stages: {
+    inputRefs?: { sourceStageIndex: number; path?: string }[];
+    outputFiles?: string[];
+    fanout?: unknown;
+  }[],
+) {
+  return stages.every((stage, index) => {
+    const refs = stage.inputRefs ?? [];
+    const seen = new Set<string>();
+    for (const ref of refs) {
+      const source = stages[ref.sourceStageIndex];
+      const prefix = ref.sourceStageIndex + ":";
+      const key = prefix + (ref.path ?? "");
+      if (
+        !Number.isInteger(ref.sourceStageIndex) ||
+        ref.sourceStageIndex < 0 ||
+        ref.sourceStageIndex >= index ||
+        !source ||
+        seen.has(key) ||
+        (ref.path
+          ? source.fanout || !source.outputFiles?.includes(ref.path) || seen.has(prefix)
+          : [...seen].some((v) => v.startsWith(prefix)))
+      )
+        return false;
+      seen.add(key);
+    }
+    return true;
+  });
+}
+const Stages = z.array(WorkflowLightStageDefinitionSchema).min(1).max(30);
+export const WorkflowLightTemplateCreateSchema = z
+  .object({
+    requestId: RequestId,
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    stages: Stages,
+  })
+  .strict();
+export const WorkflowLightTemplateEditSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    stages: Stages,
+  })
+  .strict();
+export const WorkflowLightPublishSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+  })
+  .strict();
+export const WorkflowLightDraftCancelSchema = z
+  .object({
+    action: z.enum([
+      "start",
+      "cancel",
+      "retry",
+      "pause",
+      "resume",
+      "reconcile",
+      "execute-script",
+      "retry-task",
+      "rework-task",
+    ]),
+    expectedRevision: z.number().int().positive(),
+    taskId: z.string().uuid().optional(),
+  })
+  .strict();
+export const WorkflowLightDecisionSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    attemptId: z.string().uuid(),
+    decision: z.enum(["approve", "reject"]),
+    resultDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    reason: z.string().trim().max(10000).optional(),
+  })
+  .strict();
+export const WorkflowSupplementSchema = z
+  .object({
+    conversationId: z.string().uuid(),
+    expectedTurnId: z.string().min(1).max(200),
+    requestId: z.string().trim().min(1).max(120),
+    text: z.string().trim().min(1).max(10000),
+  })
+  .strict();
+export const WorkflowCollaborationSubmitSchema = z.object({
+  conversationId: z.string().uuid(),
+  expectedTurnId: z.string().min(1).max(200),
+}).strict();
+export const WorkflowSupplementResponseSchema = z.object({
+  status: z.enum(["accepted", "pending", "unknown"]),
+});
+export const WorkflowLightAttemptSchema = z.object({
+  id: z.string().uuid(),
+  ordinal: z.number().int().positive(),
+  phase: z.enum([
+    "reserved",
+    "sent_unknown",
+    "acknowledged",
+    "terminal",
+    "blocked",
+    "failed",
+    "waiting_collaboration",
+    "waiting_manual",
+    "waiting_script",
+  ]),
+  executorKind: z.enum(["agent", "manual", "script", "aggregate"]).optional(),
+  processId: z.string().nullable().optional(),
+  scriptContractId: z.string().nullable().optional(),
+  exitCode: z.number().int().nullable().optional(),
+  stderr: z.string().nullable().optional(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  replyId: z.string().nullable(),
+  resultText: z.string().nullable(),
+  resultDigest: z.string().nullable(),
+  decision: z.enum(["approve", "reject"]).nullable(),
+  reason: z.string().nullable(),
+  artifacts: z.array(WorkflowArtifactSchema).optional(),
+  review: WorkflowReviewerEvidenceSchema.nullable().optional(),
+  machineEvidence: WorkflowMachineEvidenceSchema.nullable().optional(),
+  supersededAt: z.string().nullable().optional(),
+  supersededReason: z.string().nullable().optional(),
+});
+export const WorkflowLightHistoryAttemptSchema = WorkflowLightAttemptSchema.extend({
+  taskId: z.string().uuid().nullable().optional(),
+  taskKey: z.string().nullable().optional(),
+  conversationId: z.string().uuid().nullable(),
+});
+export const WorkflowLightAttemptsResponseSchema = z.object({
+  attempts: z.array(WorkflowLightHistoryAttemptSchema),
+});
+export type WorkflowLightHistoryAttempt = z.infer<typeof WorkflowLightHistoryAttemptSchema>;
+export type WorkflowLightDecision = z.infer<typeof WorkflowLightDecisionSchema>;
+export const WorkflowMaterialClassificationSchema = z.enum(["non_sensitive", "internal"]);
+export const WorkflowMaterialReferenceSchema = z.object({
+  path: ArtifactRelativePathSchema,
+  size: z.number().int().nonnegative(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const WorkflowMaterialRequestFields = {
+  materialPaths: z.array(ArtifactRelativePathSchema).max(30).optional(),
+  dataClassification: WorkflowMaterialClassificationSchema.optional(),
+  materialAuthorization: z.boolean().optional(),
+};
+export const WorkflowLightRunCreateSchema = z
+  .object({
+    requestId: RequestId,
+    templateId: z.string().uuid(),
+    templateVersion: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    workspacePath: z.string().trim().min(1),
+    preflightDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    roleBindings: WorkflowRoleBindingsSchema.optional(),
+    ...WorkflowMaterialRequestFields,
+  })
+  .strict();
+export const WorkflowPreflightRequestSchema = z
+  .object({
+    kind: z.enum(["pipeline", "group"]),
+    templateId: z.string().uuid(),
+    templateVersion: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    workspacePath: z.string().trim().min(1),
+    roleBindings: WorkflowRoleBindingsSchema.optional(),
+    ...WorkflowMaterialRequestFields,
+  })
+  .strict();
+export const WorkflowPreflightResponseSchema = WorkflowPreflightRequestSchema.extend({
+  templateDescription: z.string().optional(),
+  materialRefs: z.array(WorkflowMaterialReferenceSchema).optional(),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  workspaceIdentity: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  mode: z.literal("ordinary"),
+  slots: z
+    .array(
+      z.object({
+        id: WorkflowRoleSlotIdSchema,
+        kind: z.enum(["producer", "reviewer"]),
+        label: z.string(),
+        defaultBotId: z.string().uuid(),
+        selectedBotId: z.string().uuid(),
+        locked: z.boolean(),
+      }),
+    )
+    .optional(),
+  roles: z.array(
+    z.object({
+      id: z.string().uuid(),
+      name: Name,
+      model: z.string().optional(),
+      runtimeMode: z.string(),
+    }),
+  ),
+  steps: z.array(
+    z.object({
+      name: Name,
+      executorKind: z.enum(["agent", "manual", "script"]),
+      interactionMode: z.enum(["automatic", "collaborative"]).optional(),
+      botId: z.string().uuid().optional(),
+      reviewerBotId: z.string().uuid().optional(),
+      requireApproval: z.boolean(),
+      autoReworkLimit: z.number().int().min(0).max(3).optional(),
+      inputRefs: WorkflowInputRefsSchema,
+      validatorId: WorkflowMachineValidatorIdSchema.optional(),
+      fanout: z
+        .object({
+          sourceStageIndex: z.number().int(),
+          manifestPath: ArtifactRelativePathSchema,
+          concurrencyLimit: z.number().int(),
+        })
+        .optional(),
+    }),
+  ),
+});
+export type WorkflowPreflightRequest = z.infer<typeof WorkflowPreflightRequestSchema>;
+export type WorkflowPreflightResponse = z.infer<typeof WorkflowPreflightResponseSchema>;
+export const WorkflowLightTemplateSchema = z.object({
+  id: z.string().uuid(),
+  name: Name,
+  description: z.string().trim().max(2000).optional(),
+  revision: z.number().int().positive(),
+  publishedVersion: z.number().int().positive().nullable(),
+  archivedAt: z.string().nullable(),
+  stages: Stages,
+});
+export const WorkflowLightTaskRunSchema = z.object({
+  id: z.string().uuid(),
+  key: z.string(),
+  name: Name,
+  position: z.number().int().nonnegative(),
+  state: z.enum([
+    "pending",
+    "reserved",
+    "sent_unknown",
+    "acknowledged",
+    "running",
+    "reviewing",
+    "waiting_manual",
+    "waiting_script",
+    "waiting_review",
+    "accepted",
+    "rejected",
+    "failed",
+    "blocked",
+    "cancel_requested",
+    "cancelled",
+  ]),
+  conversationId: z.string().uuid().nullable(),
+  attempt: WorkflowLightAttemptSchema.nullable(),
+});
+export type WorkflowLightTaskRun = z.infer<typeof WorkflowLightTaskRunSchema>;
+export const WorkflowFrozenRoleSummarySchema = z.object({
+  id: z.string().uuid(),
+  name: Name,
+  model: z.string().optional(),
+  reasoningEffort: ReasoningEffortSchema.optional(),
+  serviceTier: z.string().optional(),
+  runtimeMode: z.string(),
+});
+export const WorkflowLightStageSchema = WorkflowLightStageDefinitionSchema.extend({
+  id: z.string().uuid(),
+  producerConfig: WorkflowFrozenRoleSummarySchema.nullable().optional(),
+  reviewerConfig: WorkflowFrozenRoleSummarySchema.nullable().optional(),
+  position: z.number().int().nonnegative(),
+  state: z.enum([
+    "pending",
+    "running",
+    "reviewing",
+    "waiting_collaboration",
+    "waiting_manual",
+    "waiting_script",
+    "waiting_review",
+    "accepted",
+    "rejected",
+    "blocked",
+    "failed",
+    "cancelled",
+  ]),
+  conversationId: z.string().uuid().nullable(),
+  revisionNote: z.string().nullable().optional(),
+  blockReason: z.string().nullable().optional(),
+  tasks: z.array(WorkflowLightTaskRunSchema).optional(),
+  attempt: WorkflowLightAttemptSchema.nullable(),
+});
+export const WorkflowLightRunSchema = z.object({
+  id: z.string().uuid(),
+  templateId: z.string().uuid(),
+  templateVersion: z.number().int().positive(),
+  templateName: z.string().nullable().optional(),
+  name: Name,
+  workspacePath: z.string(),
+  workspaceIdentity: z.string().nullable().optional(),
+  preflightDigest: z.string().nullable().optional(),
+  roleBindings: WorkflowRoleBindingsSchema.optional(),
+  description: z.string().optional(),
+  materialRefs: z.array(WorkflowMaterialReferenceSchema).optional(),
+  dataClassification: WorkflowMaterialClassificationSchema.optional(),
+  archivedAt: z.string().nullable().optional(),
+  mode: z.literal("ordinary"),
+  state: z.enum([
+    "draft",
+    "running",
+    "waiting_review",
+    "waiting_collaboration",
+    "waiting_manual",
+    "waiting_script",
+    "completed",
+    "blocked",
+    "cancelled",
+    "pause_requested",
+    "paused",
+    "cancel_requested",
+  ]),
+  revision: z.number().int().positive(),
+  stages: z.array(WorkflowLightStageSchema),
+});
+export type WorkflowLightTemplateCreate = z.infer<typeof WorkflowLightTemplateCreateSchema>;
+export type WorkflowLightTemplateEdit = z.infer<typeof WorkflowLightTemplateEditSchema>;
+export type WorkflowLightRunCreate = z.infer<typeof WorkflowLightRunCreateSchema>;
+export const WorkflowLightTemplateResponseSchema = z.object({
+  template: WorkflowLightTemplateSchema,
+});
+export const WorkflowLightTemplatesResponseSchema = z.object({
+  templates: z.array(WorkflowLightTemplateSchema),
+});
+export const WorkflowLightRunResponseSchema = z.object({ run: WorkflowLightRunSchema });
+export const WorkflowRunEventSchema = z.object({
+  id: z.number().int().positive(),
+  revision: z.number().int().positive(),
+  type: z.string(),
+  fromState: z.string().nullable(),
+  toState: z.string().nullable(),
+  stageId: z.string().uuid().nullable(),
+  attemptId: z.string().uuid().nullable(),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.string(),
+});
+export const WorkflowRunEventsResponseSchema = z.object({
+  events: z.array(WorkflowRunEventSchema),
+  nextBefore: z.number().int().positive().nullable(),
+});
+export const WorkflowRunMetadataSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000),
+  })
+  .strict();
+export const WorkflowRunArchiveSchema = z
+  .object({ expectedRevision: z.number().int().positive(), archive: z.boolean() })
+  .strict();
+
+export const WorkflowRevisionPreviewSchema = z.object({
+  runId: z.string().uuid(),
+  expectedRevision: z.number().int().positive(),
+  stageId: z.string().uuid(),
+  affected: z.array(
+    z.object({
+      stageId: z.string().uuid(),
+      name: Name,
+      position: z.number().int().nonnegative(),
+      attemptId: z.string().uuid().nullable(),
+      resultDigest: z.string().nullable(),
+      state: z.string(),
+    }),
+  ),
+});
+export const WorkflowRevisionApplySchema = z
+  .object({
+    stageId: z.string().uuid(),
+    expectedRevision: z.number().int().positive(),
+    note: z.string().trim().min(1).max(10000),
+  })
+  .strict();
+export type WorkflowRevisionPreview = z.infer<typeof WorkflowRevisionPreviewSchema>;
+
+export const WorkflowLightRunsResponseSchema = z.object({ runs: z.array(WorkflowLightRunSchema) });
+export type WorkflowLightTemplate = z.infer<typeof WorkflowLightTemplateSchema>;
+export type WorkflowLightRun = z.infer<typeof WorkflowLightRunSchema>;
+export type WorkflowLightStageDefinition = z.infer<typeof WorkflowLightStageDefinitionSchema>;
+export type WorkflowRoleSlot = {
+  id: string;
+  kind: "producer" | "reviewer";
+  label: string;
+  defaultBotId: string;
+  selectedBotId: string;
+  locked: boolean;
+};
+export function workflowRoleSlots(
+  stages: WorkflowLightStageDefinition[],
+  bindings: Record<string, string> = {},
+): WorkflowRoleSlot[] {
+  const slots = new Map<string, WorkflowRoleSlot>();
+  function add(slot: WorkflowRoleSlot) {
+    const prior = slots.get(slot.id);
+    if (prior) {
+      if (
+        prior.kind !== slot.kind ||
+        prior.defaultBotId !== slot.defaultBotId ||
+        prior.locked !== slot.locked
+      )
+        throw Error(
+          "Shared role slots must have the same role type, default BOT, and lock policy.",
+        );
+      prior.label += " / " + slot.label;
+    } else slots.set(slot.id, slot);
+  }
+  for (const [index, s] of stages.entries()) {
+    if ((s.executorKind ?? "agent") === "agent" && s.botId)
+      add({
+        id: s.producerSlotId ?? "producer:" + index,
+        kind: "producer",
+        label: s.name,
+        defaultBotId: s.botId,
+        selectedBotId: s.botId,
+        locked: s.lockProducer === true,
+      });
+    if (s.reviewer)
+      add({
+        id: s.reviewer.slotId ?? "reviewer:" + index,
+        kind: "reviewer",
+        label: s.name,
+        defaultBotId: s.reviewer.botId,
+        selectedBotId: s.reviewer.botId,
+        locked: s.reviewer.locked === true,
+      });
+  }
+  for (const [id, botId] of Object.entries(bindings)) {
+    const slot = slots.get(id);
+    if (!slot || (slot.locked && botId !== slot.defaultBotId))
+      throw Error("Role slot is unknown or locked.");
+    slot.selectedBotId = botId;
+  }
+  return [...slots.values()];
+}
+export function applyWorkflowRoleBindings(
+  stages: WorkflowLightStageDefinition[],
+  bindings: Record<string, string> = {},
+) {
+  const slots = workflowRoleSlots(stages, bindings),
+    map = new Map(slots.map((slot) => [slot.id, slot]));
+  const resolved = stages.map((s, index) => ({
+    ...s,
+    ...(s.botId
+      ? { botId: map.get(s.producerSlotId ?? "producer:" + index)?.selectedBotId ?? s.botId }
+      : {}),
+    ...(s.reviewer
+      ? {
+          reviewer: {
+            ...s.reviewer,
+            botId:
+              map.get(s.reviewer.slotId ?? "reviewer:" + index)?.selectedBotId ?? s.reviewer.botId,
+          },
+        }
+      : {}),
+  }));
+  if (resolved.some((s) => s.botId && s.reviewer?.botId === s.botId))
+    throw Error("Reviewer and producer BOT must be different.");
+  return { stages: resolved, slots };
+}
+
+const WorkflowGroupDefinitionSchema = z.object({
+  botIds: z.array(z.string().uuid()).min(1).max(30),
+  defaultBotId: z.string().uuid(),
+});
+const validGroup = (g: { botIds: string[]; defaultBotId: string }) =>
+  new Set(g.botIds).size === g.botIds.length && g.botIds.includes(g.defaultBotId);
+export const WorkflowGroupConfigSchema = WorkflowGroupDefinitionSchema.strict().refine(
+  validGroup,
+  "Default BOT must be a unique group member.",
+);
+export const WorkflowGroupTemplateCreateSchema = WorkflowGroupDefinitionSchema.extend({
+  requestId: RequestId,
+  name: Name,
+  description: z.string().trim().max(2000).optional(),
+})
+  .strict()
+  .refine(validGroup);
+export const WorkflowGroupTemplateEditSchema = WorkflowGroupDefinitionSchema.extend({
+  expectedRevision: z.number().int().positive(),
+  name: Name,
+  description: z.string().trim().max(2000).optional(),
+})
+  .strict()
+  .refine(validGroup);
+export const WorkflowGroupTemplateSchema = WorkflowGroupDefinitionSchema.extend({
+  id: z.string().uuid(),
+  name: Name,
+  description: z.string().trim().max(2000).optional(),
+  revision: z.number().int().positive(),
+  publishedVersion: z.number().int().positive().nullable(),
+  archivedAt: z.string().nullable(),
+  publishedConfig: WorkflowGroupConfigSchema.nullable(),
+}).refine(validGroup);
+export const WorkflowGroupTemplateResponseSchema = z.object({
+  template: WorkflowGroupTemplateSchema,
+});
+export const WorkflowGroupTemplatesResponseSchema = z.object({
+  templates: z.array(WorkflowGroupTemplateSchema),
+});
+export type WorkflowGroupTemplateCreate = z.infer<typeof WorkflowGroupTemplateCreateSchema>;
+export type WorkflowGroupTemplateEdit = z.infer<typeof WorkflowGroupTemplateEditSchema>;
+export type WorkflowGroupTemplate = z.infer<typeof WorkflowGroupTemplateSchema>;
+export const WorkflowPublishedVersionSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("pipeline"),
+    version: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    draftRevision: z.number().int().positive(),
+    stages: Stages,
+  }),
+  z.object({
+    kind: z.literal("group"),
+    version: z.number().int().positive(),
+    name: Name,
+    description: z.string().trim().max(2000).optional(),
+    draftRevision: z.number().int().positive(),
+    config: WorkflowGroupConfigSchema,
+  }),
+]);
+export const WorkflowBotTemplateReferencesSchema = z.object({
+  templates: z.array(
+    z.object({
+      id: z.string().uuid(),
+      kind: z.enum(["pipeline", "group"]),
+      name: Name,
+      archivedAt: z.string().nullable(),
+      draftReference: z.boolean(),
+      publishedVersions: z.array(z.number().int().positive()),
+    }),
+  ),
+});
+export const WorkflowVersionInstancesResponseSchema = z.object({
+  kind: z.enum(["pipeline", "group"]),
+  total: z.number().int().nonnegative(),
+  instances: z.array(
+    z.object({
+      id: z.string().uuid(),
+      name: Name,
+      state: z.string().optional(),
+      archivedAt: z.string().nullable().optional(),
+    }),
+  ),
+});
+export const WorkflowPublishedVersionsResponseSchema = z.object({
+  versions: z.array(WorkflowPublishedVersionSchema),
+});
+export type WorkflowPublishedVersion = z.infer<typeof WorkflowPublishedVersionSchema>;
+// Portable template data only: no runtime context, credentials, host config, or workspace paths.
+export const WorkflowPortableTemplateSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      format: z.literal("relay-workflow-template-v1"),
+      kind: z.literal("pipeline"),
+      name: Name,
+      description: z.string().trim().max(2000).optional(),
+      stages: Stages,
+    })
+    .strict(),
+  z
+    .object({
+      format: z.literal("relay-workflow-template-v1"),
+      kind: z.literal("group"),
+      name: Name,
+      description: z.string().trim().max(2000).optional(),
+      config: WorkflowGroupConfigSchema,
+    })
+    .strict(),
+]);
+export type WorkflowPortableTemplate = z.infer<typeof WorkflowPortableTemplateSchema>;
+
+export const BotSessionBindingSchema = z.object({
+  conversationId: z.string().uuid(),
+  botId: z.string().uuid(),
+  botName: z.string(),
+  threadId: z.string().min(1).nullable(),
+  origin: z.enum(["bot", "workflow"]),
+  kind: z.enum(["direct", "group"]),
+  ownerId: z.string().nullable(),
+  ownerName: z.string().nullable(),
+  stageName: z.string().nullable(),
+  taskKey: z.string().nullable().optional(),
+  taskName: z.string().nullable().optional(),
+  workspacePath: z.string(),
+  projectPath: z.string().nullable().optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  state: ThreadStateSchema,
+  gateDecision: z
+    .enum(["approved", "rejected", "review_passed", "review_failed", "superseded"])
+    .nullable()
+    .optional(),
+  preview: z.string().nullable(),
+});
+export const BotSessionBindingsResponseSchema = z.object({
+  sessions: z.array(BotSessionBindingSchema),
+});
+export type BotSessionBinding = z.infer<typeof BotSessionBindingSchema>;
+
+export const WORKFLOW_MANUAL_UPLOAD_FILE_MAX_BYTES = 4 * 1024 * 1024;
+export const WORKFLOW_MANUAL_UPLOAD_TOTAL_MAX_BYTES = 8 * 1024 * 1024;
+export const WorkflowManualUploadSchema = z
+  .object({
+    path: ArtifactRelativePathSchema,
+    base64: z
+      .string()
+      .max(Math.ceil(WORKFLOW_MANUAL_UPLOAD_FILE_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]*={0,2}$/)
+      .refine((x) => x.length % 4 === 0),
+  })
+  .strict();
+export type WorkflowManualUpload = z.infer<typeof WorkflowManualUploadSchema>;
+export const WorkflowCollaborationMaterialSchema = z.object({
+  conversationId: z.string().uuid(),
+  expectedTurnId: z.string().min(1).max(200),
+  requestId: z.string().trim().min(1).max(120),
+  upload: WorkflowManualUploadSchema,
+}).strict();
+
+export const WorkflowManualSubmitSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    attemptId: z.string().uuid(),
+    text: z.string().max(1000000),
+    uploads: z
+      .array(WorkflowManualUploadSchema)
+      .max(30)
+      .refine(
+        (files) =>
+          files.reduce(
+            (n, f) =>
+              n +
+              (f.base64.length * 3) / 4 -
+              (f.base64.endsWith("==") ? 2 : f.base64.endsWith("=") ? 1 : 0),
+            0,
+          ) <= WORKFLOW_MANUAL_UPLOAD_TOTAL_MAX_BYTES,
+      )
+      .optional(),
+  })
+  .strict();

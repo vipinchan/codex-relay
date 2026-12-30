@@ -7,6 +7,22 @@ const profile = {
   connectionMode: "auto" as "auto" | "manual",
 };
 describe("computer address selection", () => {
+  it("does not abort a successfully completed browser fetch probe", async () => {
+    const seen: AbortSignal[] = [];
+    const probe = async (_url: string, signal: AbortSignal) => {
+      seen.push(signal);
+    };
+    await connectComputerAddress(
+      {
+        activeUrl: "http://127.0.0.1:18787",
+        addresses: ["http://127.0.0.1:18787"],
+        connectionMode: "manual",
+      },
+      probe,
+    );
+    expect(seen[0]?.aborted).toBe(false);
+  });
+
   it("prefers LAN, then Tailscale, then public endpoints", () => {
     expect(orderedComputerAddresses(profile)).toEqual([...profile.addresses].reverse());
   });
