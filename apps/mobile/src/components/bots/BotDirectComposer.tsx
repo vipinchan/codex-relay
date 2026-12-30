@@ -3,12 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Bot, BotConversation } from "codex-relay/api-schema";
 import { useRef, useState } from "react";
 import { Alert, View } from "react-native";
-import { StyleSheet } from "react-native-unistyles";
 
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatControls } from "@/components/chat/ChatControls";
 import { modelForSelection, reasoningEffortForModel } from "@/components/chat/model-picker-options";
-import { Text } from "@/components/ui/text";
 import {
   getBotConversationRuntime as rawGetBotConversationRuntime,
   getCodexRelayCacheIdentity,
@@ -20,6 +18,7 @@ import {
 import { serverStateKeys, serverStateQueryFns } from "@/lib/server-state";
 
 import { botComposerKey } from "./bot-direct-compose";
+import { LockedBotSessionControls, type FrozenRole } from "./BotSessionControls";
 import { BotSubmissionRetry } from "./BotSubmissionRetry";
 import { botError, botText } from "./bot-ui";
 import { useBotSubmission } from "./use-bot-submission";
@@ -32,6 +31,10 @@ export function BotDirectComposer({
   onCancel,
   onSent,
   workflowLocked = false,
+  member,
+  frozenRole,
+  onAttachFile,
+  uploadingFile = false,
 }: {
   conversation: BotConversation;
   bot: Bot;
@@ -40,6 +43,10 @@ export function BotDirectComposer({
   onCancel: () => void;
   onSent: () => Promise<void>;
   workflowLocked?: boolean;
+  member?: {botId: string; threadId: string; workspacePath: string};
+  frozenRole?: FrozenRole;
+  onAttachFile?: () => Promise<void>;
+  uploadingFile?: boolean;
 }) {
   const { getBotConversationRuntime, listSkills, updateBotConversationPreferences } =
     useComputerOperations({
@@ -50,7 +57,9 @@ export function BotDirectComposer({
 
   const queryClient = useQueryClient();
   const serverUrl = getCodexRelayCacheIdentity();
-  const composerId = botComposerKey(getCodexRelayPairingIdentity(), conversation.id);
+  const composerId = botComposerKey(getCodexRelayPairingIdentity(), member ? JSON.stringify([conversation.id, member.botId, member.threadId]) : conversation.id);
+  const workspacePath = member?.workspacePath ?? conversation.workspacePath;
+  const configLocked = workflowLocked || !!member;
   const preferenceTail = useRef(Promise.resolve());
   const preferenceWrites = useRef(0);
   const [savingPreferences, setSavingPreferences] = useState(0);
@@ -66,24 +75,26 @@ export function BotDirectComposer({
     queryFn: serverStateQueryFns.rateLimits,
   });
   const skillsQuery = useQuery({
-    queryKey: ["bot-skills", serverUrl, conversation.workspacePath],
-    queryFn: () => listSkills(conversation.workspacePath),
+    queryKey: ["bot-skills", serverUrl, workspacePath],
+    queryFn: () => listSkills(workspacePath),
+    enabled: !configLocked,
   });
   const runtimeQuery = useQuery({
     queryKey: ["bot-conversation-runtime", serverUrl, conversation.id],
     queryFn: () => getBotConversationRuntime(conversation.id),
-    refetchInterval: isFocused ? (hasRunning ? 1500 : 4000) : false,
+    enabled: !member,
+    refetchInterval: !member && isFocused ? (hasRunning ? 1500 : 4000) : false,
   });
   const models = modelsQuery.data?.models ?? [];
   const preferences = optimisticPreferences ?? conversation.preferences;
-  const selectedModel = preferences.model ?? bot.model;
+  const selectedModel = workflowLocked ? frozenRole?.model : preferences.model ?? bot.model;
   const model = modelForSelection(models, selectedModel);
   const modelChanged = !!preferences.model && preferences.model !== bot.model;
   const effort = reasoningEffortForModel(
     model,
-    preferences.reasoningEffort ?? (modelChanged ? undefined : bot.reasoningEffort),
+    workflowLocked ? frozenRole?.reasoningEffort : preferences.reasoningEffort ?? (modelChanged ? undefined : bot.reasoningEffort),
   );
-  const tier =
+  const tier = workflowLocked ? frozenRole?.serviceTier :
     "serviceTier" in preferences
       ? (preferences.serviceTier ?? undefined)
       : modelChanged
@@ -92,14 +103,16 @@ export function BotDirectComposer({
   const supportsImages = !model?.inputModalities || model.inputModalities.includes("image");
   const running =
     hasRunning ||
-    runtimeQuery.data?.runtimeState === "running" ||
-    runtimeQuery.data?.runtimeState === "queued";
+    (!member && (runtimeQuery.data?.runtimeState === "running" ||
+    runtimeQuery.data?.runtimeState === "queued"));
   const { attaching, sending, pending, error, attachImages, send, discardPending } =
     useBotSubmission({
       composerId,
       conversationId: conversation.id,
       supportsImages,
-      isBlocked: () => preferenceWrites.current > 0,
+      mentionBotIds: member ? [member.botId] : undefined,
+      expectedMemberThreadId: member?.threadId,
+      isBlocked: () => preferenceWrites.current > 0 || uploadingFile || (workflowLocked && running),
       onSent: async () => {
         void queryClient.invalidateQueries({
           queryKey: ["bot-conversation-runtime", serverUrl, conversation.id],
@@ -109,6 +122,7 @@ export function BotDirectComposer({
     });
 
   function changePreferences(patch: BotConversationPreferencesPatch) {
+    if (configLocked) return;
     const key = ["bot-conversation", serverUrl, conversation.id];
     preferenceWrites.current++;
     setSavingPreferences((count) => count + 1);
@@ -155,26 +169,16 @@ export function BotDirectComposer({
         }}
         onDiscard={discardPending}
       />
-      <View style={styles.scope}>
-        <Text numberOfLines={1} style={styles.hint}>
-          {workflowLocked ? botText("协作阶段 · 沿用工作流 BOT 配置", "Collaborative stage · frozen BOT settings") : savingPreferences
-            ? botText("正在保存会话配置…", "Saving conversation settings…")
-            : Object.keys(preferences).length
-              ? botText("使用当前会话配置", "Using conversation settings")
-              : botText("使用 BOT 默认配置", "Using BOT defaults")}
-          {running ? botText(" · 修改下次任务生效", " · Changes apply to the next task") : ""}
-        </Text>
-      </View>
       <ChatComposer
         composerThreadId={composerId}
         collaborationMode="default"
         placeholder={botText(`发消息给 ${bot.name}`, `Message ${bot.name}`)}
-        disabled={sending || !!pending || savingPreferences > 0}
+        disabled={sending || !!pending || savingPreferences > 0 || uploadingFile || (workflowLocked && running)}
         inputEditable
-        isAttachingImage={attaching}
-        isRunning={running}
-        contextWindowUsage={runtimeQuery.data?.contextWindowUsage ?? undefined}
-        footer={workflowLocked ? undefined :
+        isAttachingImage={attaching || uploadingFile}
+        isRunning={workflowLocked ? false : running}
+        contextWindowUsage={member ? undefined : runtimeQuery.data?.contextWindowUsage ?? undefined}
+        footer={configLocked ? <LockedBotSessionControls models={models} role={workflowLocked ? frozenRole : { model: selectedModel, reasoningEffort: effort, serviceTier: tier, runtimeMode: preferences.runtimeMode ?? bot.runtimeMode }} /> :
           <ChatControls
             models={models}
             runtimeMode={preferences.runtimeMode ?? bot.runtimeMode}
@@ -199,25 +203,21 @@ export function BotDirectComposer({
           />
         }
         onAttachImage={attachImages}
+        onAttachFile={onAttachFile}
         onCancel={onCancel}
         onSend={() => void send()}
         onRefreshUsageStatus={() => {
-          void runtimeQuery.refetch();
+          if (!member) void runtimeQuery.refetch();
           void limitsQuery.refetch();
         }}
         queuedPrompts={[]}
         rateLimitBuckets={limitsQuery.data?.buckets ?? []}
-        skills={workflowLocked ? [] : skillsQuery.data?.skills ?? []}
+        skills={configLocked ? [] : skillsQuery.data?.skills ?? []}
         skillsLoadState={
           skillsQuery.isPending ? "loading" : skillsQuery.isError ? "failed" : "loaded"
         }
-        workspacePath={conversation.workspacePath}
+        workspacePath={workspacePath}
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  scope: { paddingHorizontal: 18, paddingTop: 5, paddingBottom: 3 },
-  hint: { color: theme.textSecondary, fontSize: 11 },
-}));

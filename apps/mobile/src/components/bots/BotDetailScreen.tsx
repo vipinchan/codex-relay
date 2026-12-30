@@ -21,6 +21,7 @@ import {
   listBotConversations as rawListBotConversations,
 } from "@/lib/codex-relay-api";
 
+import { independentBotSessions } from "./bot-home";
 import { BotAvatar, BotPage, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
 
 const runtimeLabel = (mode: Bot["runtimeMode"]) =>
@@ -55,9 +56,7 @@ export function BotDetailScreen({ botId }: { botId: string }) {
     queryFn: listBotConversations,
     enabled: !!bot,
   });
-  const independentSessions = (sessionsQuery.data ?? [])
-    .filter((c) => c.kind === "direct" && c.botId === botId && !c.workflow)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const independentSessions = independentBotSessions(botId, sessionsQuery.data ?? []);
 
   function confirmArchiveState() {
     if (!bot || busy) return;
@@ -166,7 +165,7 @@ export function BotDetailScreen({ botId }: { botId: string }) {
           ) : null}
           <BotRow
             title={botText("全部历史", "All History")}
-            subtitle={botText("独立及 Workflow 会话", "Independent and Workflow sessions")}
+            subtitle={botText("查看该 BOT 的独立会话", "View this BOT’s independent sessions")}
             onPress={() => router.push({ pathname: "/bot/[botId]/history", params: { botId } })}
           />
           <Text style={[styles.section, { color: theme.textSecondaryStrong }]}>

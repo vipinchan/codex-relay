@@ -25,6 +25,7 @@ import {
   workspacePreviewKey,
 } from "@/state/workspace-preview-store";
 
+import { readOnlyPreviewTabs } from "../bots/bound-session-preview";
 import { FileWorkspacePreviewTab } from "./workspace-preview/FileWorkspacePreviewTab";
 import { GitWorkspacePreviewTab } from "./workspace-preview/GitWorkspacePreviewTab";
 import type { WorkspaceMarkdownPreviewTarget } from "./workspace-preview/markdown-target";
@@ -84,6 +85,8 @@ export function WorkspacePreviewSurface({
   webPreviewTarget,
   onClose,
   showCloseButton = true,
+  readOnly = false,
+  embedded = false,
   onCheckoutBranch,
   onCommitPush,
   onCreatePullRequest,
@@ -100,6 +103,8 @@ export function WorkspacePreviewSurface({
   webPreviewTarget?: WebPreviewTarget;
   onClose: () => void;
   showCloseButton?: boolean;
+  readOnly?: boolean;
+  embedded?: boolean;
   onCheckoutBranch: (branch: string) => Promise<void> | void;
   onCommitPush: () => Promise<void> | void;
   onCreatePullRequest: () => Promise<void> | void;
@@ -107,14 +112,25 @@ export function WorkspacePreviewSurface({
 }) {
   const theme = useTheme();
   const workspaceKey = workspacePreviewKey(workspacePath);
-  const previewTabs = useSelector(
+  const storedPreviewTabs = useSelector(
     () =>
       workspacePreviewStore$.tabsByWorkspacePath[workspaceKey].get() ??
       DEFAULT_WORKSPACE_PREVIEW_TABS,
   );
-  const activePreviewTab = useSelector(() =>
+  const storedActivePreviewTab = useSelector(() =>
     workspacePreviewStore$.activeTabByWorkspacePath[workspaceKey].get(),
   );
+  const [boundTabs, setBoundTabs] = useState<WorkspacePreviewTab[]>(() => readOnlyPreviewTabs(DEFAULT_WORKSPACE_PREVIEW_TABS));
+  const [boundActive, setBoundActive] = useState<WorkspacePreviewTab>("files");
+  const previewTabs = readOnly ? boundTabs : storedPreviewTabs;
+  const activePreviewTab = readOnly ? boundActive : storedActivePreviewTab;
+  const addableTabs = readOnly ? readOnlyPreviewTabs(availableTabs(previewTabs)) : availableTabs(previewTabs);
+  useEffect(() => {
+    if (readOnly && markdownPreviewTarget?.path) {
+      setBoundTabs((tabs) => tabs.includes("markdown") ? tabs : [...tabs, "markdown"]);
+      setBoundActive("markdown");
+    }
+  }, [readOnly, markdownPreviewTarget?.path]);
   const activeTab =
     activePreviewTab && previewTabs.includes(activePreviewTab) ? activePreviewTab : previewTabs[0];
   const previewTabsRef = useRef(previewTabs);
@@ -140,13 +156,13 @@ export function WorkspacePreviewSurface({
   }, [previewTabs]);
 
   useEffect(() => {
-    if (!webPreviewTarget?.url || lastAutoAddedPreviewUrlRef.current === webPreviewTarget.url) {
+    if (readOnly || !webPreviewTarget?.url || lastAutoAddedPreviewUrlRef.current === webPreviewTarget.url) {
       return;
     }
 
     lastAutoAddedPreviewUrlRef.current = webPreviewTarget.url;
     addWorkspacePreviewTab(workspacePath, "web", { activate: false });
-  }, [webPreviewTarget?.url, workspacePath]);
+  }, [webPreviewTarget?.url, workspacePath, readOnly]);
 
   useEffect(() => {
     setMountedTabs((current) => {
@@ -178,20 +194,26 @@ export function WorkspacePreviewSurface({
   }, [activeTab, isFocused, isLoadingChanges, onRefreshChanges, workspaceKey]);
 
   function selectTab(nextTab: WorkspacePreviewTab) {
-    setActiveWorkspacePreviewTab(workspacePath, nextTab);
+    if (readOnly) setBoundActive(nextTab);
+    else setActiveWorkspacePreviewTab(workspacePath, nextTab);
     hapticSelection();
   }
 
   function addTab(nextTab: WorkspacePreviewTab) {
     hapticSelection();
-    addWorkspacePreviewTab(workspacePath, nextTab);
+    if (readOnly) {
+      if (!readOnlyPreviewTabs([nextTab]).length) return;
+      setBoundTabs((current) => current.includes(nextTab) ? current : [...current, nextTab]);
+      setBoundActive(nextTab);
+    } else addWorkspacePreviewTab(workspacePath, nextTab);
     setAddTabSheetOpen(false);
   }
 
   function closeTab(tab: WorkspacePreviewTab) {
     hapticSelection();
     setRetainedClosedTabs((current) => (current.includes(tab) ? current : [...current, tab]));
-    removeWorkspacePreviewTab(workspacePath, tab);
+    if (readOnly) setBoundTabs((current) => current.filter((candidate) => candidate !== tab));
+    else removeWorkspacePreviewTab(workspacePath, tab);
     scheduleClosedTabCleanup(tab);
   }
 
@@ -212,7 +234,7 @@ export function WorkspacePreviewSurface({
 
   return (
     <SafeAreaView
-      edges={["top", "left", "right", "bottom"]}
+      edges={embedded ? [] : ["top", "left", "right", "bottom"]}
       style={[styles.screen, { backgroundColor: theme.background }]}
     >
       <View style={styles.header}>
@@ -278,12 +300,12 @@ export function WorkspacePreviewSurface({
             <View style={styles.emptyState}>
               <ThemedText type="smallBold">No preview tabs</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                Add Git, Files, Markdown, Web, or SSH to this workspace preview.
+                {readOnly ? "查看 Git、文件和 Markdown（只读）" : "Add Git, Files, Markdown, Web, or SSH to this workspace preview."}
               </ThemedText>
             </View>
           </View>
         ) : (
-          mountedTabs.map((tab) => (
+          mountedTabs.filter((tab) => !readOnly || readOnlyPreviewTabs([tab]).length > 0).map((tab) => (
             <Animated.View
               key={tab}
               entering={workspacePreviewTabEnterTransition}
@@ -294,6 +316,7 @@ export function WorkspacePreviewSurface({
             >
               {tab === "git" ? (
                 <GitWorkspacePreviewTab
+                  readOnly={readOnly}
                   isRunning={isRunning}
                   isLoadingChanges={isLoadingChanges}
                   workspaceChanges={workspaceChanges}
@@ -304,7 +327,7 @@ export function WorkspacePreviewSurface({
                   onRefreshChanges={onRefreshChanges}
                 />
               ) : tab === "files" ? (
-                <FileWorkspacePreviewTab workspacePath={workspacePath} />
+                <FileWorkspacePreviewTab workspacePath={workspacePath} readOnly={readOnly} />
               ) : tab === "markdown" ? (
                 <MarkdownWorkspacePreviewTab
                   target={markdownPreviewTarget}
@@ -330,7 +353,7 @@ export function WorkspacePreviewSurface({
         visible={isAddTabSheetOpen}
       >
         <View style={styles.addTabSheetContent}>
-          {availableTabs(previewTabs).map((tab) => (
+          {addableTabs.map((tab) => (
             <SheetActionRow
               key={tab}
               accessibilityLabel={`Add ${previewTabLabel(tab)} tab`}
@@ -340,7 +363,7 @@ export function WorkspacePreviewSurface({
               title={previewTabLabel(tab)}
             />
           ))}
-          {availableTabs(previewTabs).length === 0 ? (
+          {addableTabs.length === 0 ? (
             <View
               accessible
               accessibilityLabel="All available tabs are already open."

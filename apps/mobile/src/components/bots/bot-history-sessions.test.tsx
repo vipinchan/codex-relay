@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
       workspacePath: "/work/second",
       updatedAt: "2026-12-02T00:00:00Z",
     },
+    { id: "managed", kind: "direct", botId: "bot", name: "Workflow only", workflow: { runId: "run" }, workspacePath: "/work/managed", updatedAt: "2026-12-03T00:00:00Z" },
     { id: "group", kind: "group", botId: "bot", name: "Group only" },
     { id: "other", kind: "direct", botId: "other-bot", name: "Other BOT" },
   ],
@@ -106,6 +107,8 @@ it("lists the selected BOT's existing direct sessions with workspace context and
   expect(html).toContain("First task");
   expect(html).toContain("/work/second");
   expect(html).not.toContain("Group only");
+  expect(html).not.toContain("Workflow only");
+  expect(html).not.toContain("/work/managed");
   expect(html).not.toContain("Other BOT");
   expect(Object.keys(state.actions)).toContain("second · Second task");
   state.actions["second · Second task"]();

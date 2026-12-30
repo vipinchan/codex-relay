@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { BotChatScreen } from "@/components/bots/BotChatScreen";
 
 export default function BotChatRoute() {
-  const { conversationId, messageId, memberBotId, memberThreadId, fromGroup, fromWorkflowRunId } =
+  const { conversationId, messageId, memberBotId, memberThreadId, fromGroup, fromWorkflowRunId, openPreview } =
     useLocalSearchParams<{
       conversationId: string;
       messageId?: string;
@@ -11,6 +11,7 @@ export default function BotChatRoute() {
       memberThreadId?: string;
       fromGroup?: string;
       fromWorkflowRunId?: string;
+      openPreview?: string;
     }>();
   return (
     <BotChatScreen
@@ -21,6 +22,7 @@ export default function BotChatRoute() {
       memberThreadId={memberThreadId}
       fromGroup={fromGroup === "1"}
       fromWorkflowRunId={fromWorkflowRunId}
+      initialPreview={openPreview === "1"}
     />
   );
 }

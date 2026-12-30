@@ -1,9 +1,15 @@
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { Text } from "@/components/ui/text";
-import { createUuidV4 } from "@/lib/codex-relay-api";
+import { createUuidV4, getCodexRelayPairingIdentity } from "@/lib/codex-relay-api";
+import { ChatComposer } from "@/components/chat/ChatComposer";
+import { getComposerDraft, setComposerDraft } from "@/state/chat-store";
+import { LockedBotSessionControls, type FrozenRole } from "./BotSessionControls";
+import { useQuery } from "@tanstack/react-query";
+import { serverStateKeys, serverStateQueryFns } from "@/lib/server-state";
+import { botComposerKey } from "./bot-direct-compose";
 
 type Instruction = {
   conversationId: string;
@@ -16,24 +22,34 @@ const zh = isChineseAppLocale;
 const tr = (cn: string, en: string) => (zh ? cn : en);
 export function WorkflowSupplementComposer({
   conversationId,
+  botName,
+  frozenRole,
   attemptId,
   turnId,
   send,
   onSent,
 }: {
   conversationId: string;
+  botName?: string;
+  frozenRole?: FrozenRole;
   attemptId: string;
   turnId: string | null | undefined;
   send: (attemptId: string, input: Instruction) => Promise<Outcome>;
   onSent: () => Promise<void>;
 }) {
+  const modelsQuery = useQuery({queryKey: serverStateKeys.models(), queryFn: serverStateQueryFns.models, enabled: !!turnId});
   const busy = useRef(false);
-  const [text, setText] = useState("");
+  const composerId = botComposerKey(getCodexRelayPairingIdentity(), JSON.stringify([conversationId,attemptId,"supplement"]));
   const [pending, setPending] = useState<Instruction>();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   async function submit() {
-    if (busy.current || (!pending && (!turnId || !text.trim()))) return;
+    const text = getComposerDraft(composerId).trim();
+    if (busy.current || (!pending && (!turnId || !text))) return;
+    if (!pending && text.length > 10000) {
+      setNotice(tr("补充指令最多 10000 字符。","Supplemental instruction is limited to 10000 characters."));
+      return;
+    }
     const instruction = pending ?? {
       conversationId,
       expectedTurnId: turnId!,
@@ -47,7 +63,7 @@ export function WorkflowSupplementComposer({
       const result = await send(attemptId, instruction);
       if (result.status === "accepted") {
         setPending(undefined);
-        setText("");
+        if (getComposerDraft(composerId).trim() === instruction.text) setComposerDraft("",composerId);
         setNotice(tr("已追加至当前执行。", "Added to the current execution."));
       } else {
         setNotice(
@@ -74,46 +90,35 @@ export function WorkflowSupplementComposer({
       <Text style={styles.label}>
         {tr("追加指令 · 仅当前执行", "Supplement · current execution only")}
       </Text>
-      <TextInput
-        accessibilityLabel={tr("追加指令", "Supplemental instruction")}
-        value={text}
-        onChangeText={setText}
-        editable={!!turnId && !pending && !sending}
-        multiline
-        maxLength={10000}
-        style={styles.input}
-        placeholder={tr("补充要求或上下文", "Add requirements or context")}
+      <ChatComposer
+        composerThreadId={composerId}
+        collaborationMode="default"
+        placeholder={botName ? tr(`补充指令给 ${botName}`,`Add instruction to ${botName}`) : tr("补充要求或上下文","Add requirements or context")}
+        footer={<LockedBotSessionControls role={frozenRole} models={modelsQuery.data?.models ?? []} />}
+        enableFileMentions={false}
+        attachmentsEnabled={false}
+        disabled={!!pending || sending || !turnId}
+        inputEditable={!!turnId && !pending && !sending}
+        isAttachingImage={false}
+        isRunning={false}
+        onAttachImage={() => {}}
+        onCancel={() => {}}
+        onSend={() => void submit()}
+        queuedPrompts={[]}
+        rateLimitBuckets={[]}
+        skills={[]}
+        skillsLoadState="idle"
       />
-      <Pressable
-        accessibilityRole="button"
-        disabled={sending || (!pending && (!turnId || !text.trim()))}
-        onPress={() => void submit()}
-        style={styles.action}
-      >
-        <Text style={styles.button}>
-          {sending
-            ? tr("发送中…", "Sending…")
-            : pending
-              ? tr("核对／重试原请求", "Check / retry same request")
-              : tr("追加至当前执行", "Send to current execution")}
-        </Text>
-      </Pressable>
+      {pending ? <Pressable accessibilityRole="button" disabled={sending} onPress={() => void submit()} style={styles.action}>
+        <Text style={styles.button}>{sending ? tr("发送中…","Sending…") : tr("核对／重试原请求","Check / retry same request")}</Text>
+      </Pressable> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
     </View>
   );
 }
 const styles = StyleSheet.create((theme) => ({
-  panel: { paddingHorizontal: 16, paddingVertical: 8, gap: 6 },
-  label: { color: theme.textSecondary, fontSize: 12 },
-  input: {
-    borderColor: theme.backgroundElement,
-    borderWidth: 1,
-    borderRadius: 12,
-    minHeight: 44,
-    maxHeight: 118,
-    padding: 10,
-    color: theme.text,
-  },
+  panel: { gap: 3 },
+  label: { color: theme.textSecondary, fontSize: 11, paddingHorizontal: 18, paddingTop: 5 },
   action: { alignSelf: "flex-end", padding: 8 },
   button: { color: theme.accent, fontWeight: "600", fontSize: 14 },
   notice: { color: theme.textSecondary, fontSize: 12 },

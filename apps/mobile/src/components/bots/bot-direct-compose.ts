@@ -18,6 +18,7 @@ export type BotSubmission = {
   attachmentIds: string[];
   draftText: string;
   mentionBotIds?: string[];
+  expectedMemberThreadId?: string;
 };
 
 export function botComposerKey(pairingIdentity: string, conversationId: string) {

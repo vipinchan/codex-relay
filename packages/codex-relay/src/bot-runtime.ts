@@ -239,6 +239,7 @@ export function createBotRuntime(
     userMessage: BotMessage,
     reply: BotMessage,
     workflow?: WorkflowLifecycle,
+    expectedMemberThreadId?: string,
   ) {
     const store = await storePromise;
     if ((await store.getMessage(reply.id))?.status !== "running") return;
@@ -300,7 +301,8 @@ export function createBotRuntime(
           ? `\nPreferred plugins for this BOT: ${definition.preferredPlugins.join(", ")}. Use them when relevant.`
           : "");
       let savedThread = await store.getThread(conversation.id, bot.id);
-      if (workflow?.expectedThreadId && savedThread?.threadId !== workflow.expectedThreadId)
+      if ((workflow?.expectedThreadId && savedThread?.threadId !== workflow.expectedThreadId) ||
+          (expectedMemberThreadId && savedThread?.threadId !== expectedMemberThreadId))
         throw new Error("Original Codex Thread is unavailable; do not create a replacement.");
       let executionPath = conversation.workspacePath;
       let sessionWorkspace: { workspacePath: string; workspaceIdentity: string } | undefined;
@@ -596,6 +598,7 @@ export function createBotRuntime(
     userMessage: BotMessage,
     reply: BotMessage,
     workflow?: WorkflowLifecycle,
+    expectedMemberThreadId?: string,
   ) {
     tasks.set(reply.id, { conversationId: conversation.id, botId: bot.id, phase: "queued" });
     ensureAppServerListener();
@@ -603,7 +606,7 @@ export function createBotRuntime(
     const previous = workspaceTails.get(key) ?? Promise.resolve();
     const next = previous
       .catch(() => undefined)
-      .then(() => execute(conversation, bot, userMessage, reply, workflow));
+      .then(() => execute(conversation, bot, userMessage, reply, workflow, expectedMemberThreadId));
     workspaceTails.set(key, next);
     void next.finally(async () => {
       try {

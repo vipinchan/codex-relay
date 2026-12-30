@@ -61,12 +61,10 @@ import {
 import {
   mergeSessionList,
   filterSessionList,
-  sessionAssociationOptions,
   sessionBindingLabel,
   sessionGateLabel,
   sessionProjectPath,
   type SessionListItem,
-  type SessionOriginFilter,
 } from "./session-list-model";
 
 type Period = "pinned" | "today" | "yesterday" | "week" | "month" | "earlier";
@@ -112,10 +110,6 @@ export function ConversationsHome({
   const pinnedThreadIds = useSelector(() => pinnedThreadStore$.threadIds.get());
   const cachedThreadIds = useSelector(() => chatStore$.threadIds.get());
   const cachedThreadsById = useSelector(() => chatStore$.threadsById.get());
-  const [originFilter, setOriginFilter] = useState<SessionOriginFilter>("all");
-  const [botFilter, setBotFilter] = useState<string | undefined>();
-  const [workflowFilter, setWorkflowFilter] = useState<string | undefined>();
-  const [associationSheet, setAssociationSheet] = useState<"bot" | "workflow" | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const groupingMode = useSelector(() => {
@@ -213,7 +207,7 @@ export function ConversationsHome({
       const response = await archiveThreadMutation.mutateAsync(threadId);
       unpinThread(threadId);
       if (chatStore$.activeThreadId.peek() === threadId) {
-        setActiveThread(response.threads[0]?.id);
+        setActiveThread(bindings.data === undefined ? undefined : filterSessionList(mergeSessionList(response.threads, bindings.data), "free", "")[0]?.id);
       }
       hapticSuccess();
       closeThreadActions();
@@ -259,17 +253,14 @@ export function ConversationsHome({
       cachedThreadIds.map((id) => cachedThreadsById[id]).filter(Boolean);
     return mergeSessionList(free, bindings.data ?? []);
   }, [cachedThreadIds, cachedThreadsById, threadsQuery.data?.threads, bindings.data]);
+  // The default tab is the free-session inbox. Global search is an explicit
+  // discovery view only; managed sessions retain their unique binding and route.
   const filteredThreads = useMemo(
-    () =>
-      filterSessionList(threads, originFilter, searchQuery, {
-        botId: botFilter,
-        workflowId: workflowFilter,
-      }),
-    [threads, originFilter, searchQuery, botFilter, workflowFilter],
+    () => bindings.data === undefined && hasPairedSession
+      ? []
+      : filterSessionList(threads, searchOpen && searchQuery.trim() ? "all" : "free", searchQuery),
+    [threads, bindings.data, hasPairedSession, searchOpen, searchQuery],
   );
-
-  const botOptions = useMemo(() => sessionAssociationOptions(threads, "bot"), [threads]);
-  const workflowOptions = useMemo(() => sessionAssociationOptions(threads, "workflow"), [threads]);
   const sections = useMemo(() => {
     if (groupingMode === "project") return buildProjectSections(filteredThreads, zh);
     return buildTimeSections(filteredThreads, pinnedThreadIds, zh);
@@ -395,7 +386,7 @@ export function ConversationsHome({
         {zh ? "加载失败，点击重试" : "Couldn’t load conversations. Tap to retry"}
       </ThemedText>
     </Pressable>
-  ) : threadsQuery.data?.nextCursor === null && threads.length > 0 ? (
+  ) : threadsQuery.data?.nextCursor === null && filteredThreads.length > 0 ? (
     <View style={styles.paginationFooter}>
       <ThemedText style={styles.paginationText}>
         {zh ? "已加载全部会话" : "All conversations loaded"}
@@ -424,7 +415,7 @@ export function ConversationsHome({
         title="Codex"
         searchOpen={searchOpen}
         query={searchQuery}
-        searchLabel={zh ? "搜索会话" : "Search conversations"}
+        searchLabel={zh ? "搜索全部会话" : "Search all conversations"}
         closeLabel={zh ? "关闭搜索" : "Close search"}
         clearLabel={zh ? "清除搜索" : "Clear search"}
         onToggleSearch={toggleSearch}
@@ -447,93 +438,7 @@ export function ConversationsHome({
         }
       />
 
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: variant === "sidebar" ? "wrap" : "nowrap",
-          gap: 8,
-          paddingHorizontal: 16,
-          paddingVertical: 7,
-        }}
-      >
-        {(["all", "free", "bot", "workflow"] as const).map((item, i) => (
-          <Pressable
-            key={item}
-            accessibilityRole="button"
-            accessibilityState={{ selected: originFilter === item }}
-            onPress={() => setOriginFilter(item)}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 8,
-              borderRadius: 14,
-              backgroundColor: originFilter === item ? theme.backgroundSelected : theme.background,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                color: originFilter === item ? theme.accent : theme.textSecondary,
-              }}
-            >
-              {
-                (zh ? ["全部", "自由会话", "BOT", "Workflow"] : ["All", "Free", "BOT", "Workflow"])[
-                  i
-                ]
-              }
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      {botOptions.length || workflowOptions.length || botFilter || workflowFilter ? (
-        <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 8,
-            paddingHorizontal: 16,
-            paddingBottom: 6,
-          }}
-        >
-          {(
-            [
-              ["bot", botOptions, botFilter],
-              ["workflow", workflowOptions, workflowFilter],
-            ] as const
-          ).map(([kind, options, selected]) =>
-            options.length || selected ? (
-              <Pressable
-                key={kind}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  kind === "bot"
-                    ? zh
-                      ? "按 BOT 筛选"
-                      : "Filter by BOT"
-                    : zh
-                      ? "按 Workflow 实例筛选"
-                      : "Filter by Workflow instance"
-                }
-                onPress={() => setAssociationSheet(kind)}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  borderRadius: 12,
-                  backgroundColor: selected ? theme.backgroundSelected : theme.backgroundElement,
-                }}
-              >
-                <Text
-                  style={{ fontSize: 13, color: selected ? theme.accent : theme.textSecondary }}
-                >
-                  {kind === "bot" ? "BOT" : "Workflow"}:{" "}
-                  {options.find((o) => o.id === selected)?.label ??
-                    (selected ? (zh ? "所选实例" : "Selected") : zh ? "全部" : "All")}{" "}
-                  ▾
-                </Text>
-              </Pressable>
-            ) : null,
-          )}
-        </View>
-      ) : null}
+      {hasPairedSession && bindings.data === undefined && !bindings.error ? <ActivityIndicator color={theme.textSecondary} /> : null}
       {bindings.error ? (
         <Pressable onPress={() => void bindings.refetch()}>
           <ThemedText style={styles.paginationText}>
@@ -608,7 +513,7 @@ export function ConversationsHome({
           />
         )}
         ListEmptyComponent={
-          threadsQuery.error ? null : (
+          threadsQuery.error || bindings.error || (hasPairedSession && bindings.data === undefined) ? null : (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
                 <Icon name="newChat" size={22} tintColor={theme.textSecondary} />
@@ -639,45 +544,6 @@ export function ConversationsHome({
           </Pressable>
         </View>
       ) : null}
-      <AppBottomSheet
-        visible={associationSheet !== null}
-        onClose={() => setAssociationSheet(null)}
-        title={
-          associationSheet === "bot"
-            ? zh
-              ? "筛选 BOT"
-              : "Filter BOT"
-            : zh
-              ? "筛选 Workflow 实例"
-              : "Filter Workflow instance"
-        }
-      >
-        <SheetActionRow
-          icon="search"
-          accessibilityLabel={zh ? "全部" : "All"}
-          title={zh ? "全部" : "All"}
-          selected={associationSheet === "bot" ? !botFilter : !workflowFilter}
-          onPress={() => {
-            if (associationSheet === "bot") setBotFilter(undefined);
-            else setWorkflowFilter(undefined);
-            setAssociationSheet(null);
-          }}
-        />
-        {(associationSheet === "bot" ? botOptions : workflowOptions).map((o) => (
-          <SheetActionRow
-            key={o.id}
-            icon="agentAtom"
-            accessibilityLabel={o.label}
-            title={o.label}
-            selected={(associationSheet === "bot" ? botFilter : workflowFilter) === o.id}
-            onPress={() => {
-              if (associationSheet === "bot") setBotFilter(o.id);
-              else setWorkflowFilter(o.id);
-              setAssociationSheet(null);
-            }}
-          />
-        ))}
-      </AppBottomSheet>
       <AppBottomSheet
         onBack={isRenamingThread ? () => setIsRenamingThread(false) : undefined}
         onClose={closeThreadActions}

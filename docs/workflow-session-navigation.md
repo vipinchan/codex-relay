@@ -1,0 +1,7 @@
+# V1.5.0 Session entry ownership (2026-12-30, owner-approved)
+
+The UI is task-centric, the runtime remains Session-centric. The Sessions tab lists free Codex threads only (including the desktop sidebar); only an explicit nonempty search includes managed sessions. Native thread IDs are deduplicated using existing BOT session bindings; a missing binding index does not silently classify managed threads as free. Clearing search restores the free inbox. Existing project/time grouping, paging, workspace preview and creation are reused.
+
+BOT list rows on mobile and desktop resolve the newest **independent** direct conversation for the selected role by updatedAt, excluding Group and Pipeline. No history opens the role profile; a load error is not treated as no history. Archived role opens the profile. Role configuration remains reachable via the conversation title/settings and associated BOT link. The independent BOT detail/history and search exclude managed sessions. Group members and Pipeline attempts/reviewers remain navigable from their own Workflow Run. Global search retains the original Thread and association. No new storage, migrations, or execution logic.
+
+Acceptance: free default; no redundant source controls; cross-source search; newest independent BOT even with unordered history, no independent history -> profile; Workflow sessions not in BOT history; original workflow and gate behavior; mobile and desktop parity. PRD and interactive prototype V1.5.0 are in the local project management deliverables; prior V1.4.9 is preserved.

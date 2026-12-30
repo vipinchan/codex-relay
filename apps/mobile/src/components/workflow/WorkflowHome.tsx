@@ -7,6 +7,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { DesktopNavigationRail } from "@/components/chat/DesktopNavigationRail";
 import { DesktopWorkflowTable } from "./DesktopWorkflowTable";
+import { WorkflowSectionHeading } from "./WorkflowSectionHeading";
 import { Icon } from "@/components/ui/icon";
 import { SearchableListHeader } from "@/components/ui/searchable-list-header";
 import { Text } from "@/components/ui/text";
@@ -54,6 +55,16 @@ export function WorkflowHome() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const server = getCodexRelayCacheIdentity();
   const paired = hasCodexRelaySession();
+  type SectionKey = "pipeline-runs" | "group-runs" | "pipeline-templates" | "group-templates";
+  const [collapsedSections, setCollapsedSections] = useState<Set<SectionKey>>(() => new Set());
+  const toggleSection = (key: SectionKey) => {
+    setCollapsedSections((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
   const [mode, setMode] = useState<"runs" | "templates">("runs");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -85,6 +96,9 @@ export function WorkflowHome() {
     setRunFilter("attention");
   };
   const term = query.trim().toLocaleLowerCase();
+  const isCollapsed = (key: SectionKey) => !term && collapsedSections.has(key);
+  const pipelineKey = mode === "runs" ? "pipeline-runs" : "pipeline-templates";
+  const pipelineCollapsed = isCollapsed(pipelineKey);
   const visibleRuns = (runs.data ?? []).filter(
     (r) =>
       [r.name, r.description ?? "", r.workspacePath].some((v) =>
@@ -363,12 +377,15 @@ export function WorkflowHome() {
           </View>
         ) : null}
         <View style={styles.section}>
-          <Text style={styles.heading}>
-            {mode === "runs"
+          <WorkflowSectionHeading
+            title={mode === "runs"
               ? (desktop ? botText("Pipeline 工作流实例", "Pipeline instances") : botText("工作流实例", "Workflow instances"))
-              : (desktop ? botText("Pipeline 模板", "Pipeline templates") : botText("工作流模板", "Workflow templates"))}{" "}
-            {mode === "runs" ? visibleRuns.length : visibleTemplates.length}
-          </Text>
+              : (desktop ? botText("Pipeline 模板", "Pipeline templates") : botText("工作流模板", "Workflow templates"))}
+            count={mode === "runs" ? visibleRuns.length : visibleTemplates.length}
+            collapsed={pipelineCollapsed}
+            searchActive={!!term}
+            onToggle={() => toggleSection(pipelineKey)}
+          />
           <View style={styles.sectionActions}>
             <Pressable
               accessibilityRole="button"
@@ -378,11 +395,14 @@ export function WorkflowHome() {
                   : botText("导入 Pipeline 模板", "Import Pipeline template")
               }
               disabled={mode === "templates" && !paired}
-              onPress={() =>
-                mode === "runs"
-                  ? setView(view === "list" ? "board" : "list")
-                  : router.push({ pathname: "/workflow-template/new", params: { mode: "import" } })
-              }
+              onPress={() => {
+                if (mode === "runs") {
+                  setView(view === "list" ? "board" : "list");
+                  if (pipelineCollapsed) toggleSection(pipelineKey);
+                } else {
+                  router.push({ pathname: "/workflow-template/new", params: { mode: "import" } });
+                }
+              }}
               style={[styles.outlineAction, { borderColor: theme.borderSubtle }]}
             >
               <Text style={{ color: theme.text, fontSize: 13 }}>
@@ -419,7 +439,7 @@ export function WorkflowHome() {
             </Pressable>
           </View>
         </View>
-        {mode === "runs" ? (
+        {!pipelineCollapsed && (mode === "runs" ? (
           view === "list" ? (
             desktop ? (
               <DesktopWorkflowTable
@@ -599,8 +619,8 @@ export function WorkflowHome() {
               ) : null}
             </Pressable>
           ))
-        )}
-        {paired &&
+        ))}
+        {!pipelineCollapsed && paired &&
         !active.isLoading &&
         !active.error &&
         (mode === "runs"
@@ -618,10 +638,10 @@ export function WorkflowHome() {
         ) : null}
         {mode === "runs" ? (
           runFilter === "all" ? (
-            <WorkflowGroups paired={paired} term={term} />
+            <WorkflowGroups paired={paired} term={term} collapsed={isCollapsed("group-runs")} onToggleCollapse={() => toggleSection("group-runs")} />
           ) : null
         ) : (
-          <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} />
+          <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} collapsed={isCollapsed("group-templates")} onToggleCollapse={() => toggleSection("group-templates")} />
         )}
       </ScrollView>
     </SafeAreaView>

@@ -510,82 +510,42 @@ export function WorkflowRunDetail({
                       ))}
                     </>
                   ) : null}
-                  {!threePane ? (
-                    <WorkflowDisclosure
-                      title={botText("当前成果库", "Current artifacts")}
-                      subtitle={botText(
-                        "按阶段查看已登记成果",
-                        "Browse registered artifacts by stage",
-                      )}
-                      open={artifactsOpen}
-                      onPress={() => setArtifactsOpen(!artifactsOpen)}
-                    />
-                  ) : null}
-                  {!threePane && artifactsOpen
-                    ? run.stages
-                        .filter(
-                          (s) =>
-                            !!s.attempt?.artifacts?.length ||
-                            (!s.attempt &&
-                              s.tasks?.some(
-                                (t) => t.state === "accepted" && !!t.attempt?.artifacts?.length,
-                              )),
-                        )
-                        .map((s) => (
-                          <View key={s.id} style={styles.result}>
-                            <Text
-                              style={{
-                                fontSize: 13,
-                                fontWeight: "600",
-                                color: theme.textSecondary,
-                              }}
-                            >
-                              {s.name}
-                            </Text>
-                            {s.attempt?.artifacts?.map((artifact, index) => (
-                              <ArtifactPreview
-                                key={artifact.path}
-                                attemptId={s.attempt!.id}
-                                attempt={s.attempt!}
-                                stage={s.name}
-                                index={index}
-                                path={artifact.path}
-                                size={artifact.size}
-                              />
-                            ))}
-                            {!s.attempt &&
-                              s.tasks
-                                ?.filter((t) => t.state === "accepted")
-                                .flatMap(
-                                  (task) =>
-                                    task.attempt?.artifacts?.map((artifact, index) => (
-                                      <ArtifactPreview
-                                        key={task.id + artifact.path}
-                                        label={task.key + " · " + artifact.path}
-                                        attemptId={task.attempt!.id}
-                                        attempt={task.attempt!}
-                                        stage={s.name}
-                                        index={index}
-                                        path={artifact.path}
-                                        size={artifact.size}
-                                      />
-                                    )) ?? [],
-                                )}
+                  <WorkflowDisclosure
+                    title={botText("节点产物", "Stage deliverables")}
+                    subtitle={botText("按节点查看工作目录与已登记产物版本", "Browse each stage workspace and registered deliverable versions")}
+                    open={artifactsOpen}
+                    onPress={() => setArtifactsOpen(!artifactsOpen)}
+                  />
+                  {artifactsOpen ? run.stages
+                    .filter((s) => !!s.attempt?.artifacts?.length || !!(s.attempt?.threadId && s.conversationId) ||
+                      s.tasks?.some((t) => !!t.attempt?.artifacts?.length || !!(t.attempt?.threadId && t.conversationId)))
+                    .map((s) => (
+                      <View key={s.id} style={styles.result}>
+                        <Text style={{fontSize:13,fontWeight:"600",color:theme.textSecondary}}>
+                          {s.name} · {stageLabels[s.state] ? botText(...stageLabels[s.state]) : s.state}
+                        </Text>
+                        {s.attempt?.threadId && s.conversationId ? <BotRow compact
+                          title={botText("查看节点工作目录", "Browse stage workspace")}
+                          onPress={() => router.push({pathname:"/bot-chat/[conversationId]",params:{conversationId:s.conversationId!,fromWorkflowRunId:id,openPreview:"1"}})} /> : null}
+                        {s.attempt?.artifacts?.map((artifact,index) => <ArtifactPreview
+                          key={artifact.path} attemptId={s.attempt!.id} attempt={s.attempt!} stage={s.name}
+                          index={index} path={artifact.path} size={artifact.size} />)}
+                        {s.tasks?.map((task) => (
+                          <View key={task.id}>
+                            {task.attempt?.threadId && task.conversationId ? <BotRow compact
+                              title={botText("查看任务工作目录", "Browse task workspace") + " · " + task.name}
+                              onPress={()=>router.push({pathname:"/bot-chat/[conversationId]",params:{conversationId:task.conversationId!,fromWorkflowRunId:id,openPreview:"1"}})} /> : null}
+                            {task.attempt?.artifacts?.map((artifact,index) => <ArtifactPreview key={task.id+artifact.path}
+                              label={task.key+" · "+artifact.path} attemptId={task.attempt!.id} attempt={task.attempt!}
+                              stage={s.name} index={index} path={artifact.path} size={artifact.size} />)}
                           </View>
-                        ))
-                    : null}
-                  {!threePane &&
-                  artifactsOpen &&
-                  !run.stages.some(
-                    (s) =>
-                      !!s.attempt?.artifacts?.length ||
-                      (!s.attempt &&
-                        s.tasks?.some(
-                          (t) => t.state === "accepted" && !!t.attempt?.artifacts?.length,
-                        )),
-                  ) ? (
-                    <Text style={{ fontSize: 13, color: theme.textSecondary, paddingVertical: 6 }}>
-                      {botText("暂无已登记成果", "No artifacts registered yet")}
+                        ))}
+                      </View>
+                    )) : null}
+                  {artifactsOpen && !run.stages.some((s) => !!s.attempt?.artifacts?.length ||
+                    !!(s.attempt?.threadId && s.conversationId) || s.tasks?.some((t)=>!!t.attempt?.artifacts?.length || !!(t.attempt?.threadId && t.conversationId))) ? (
+                    <Text style={{fontSize:13,color:theme.textSecondary,paddingVertical:6}}>
+                      {botText("暂无节点产物或工作目录", "No stage deliverables or workspaces yet")}
                     </Text>
                   ) : null}
                   <RunEventHistory

@@ -14,18 +14,17 @@ import {
   getCodexRelayCacheIdentity,
   listBotsIncludingArchived as rawListBots,
   listBotConversations as rawListBotConversations,
-  listBotSessionBindings as rawListBotSessionBindings,
   searchBotHistory as rawSearchBotHistory,
 } from "@/lib/codex-relay-api";
 
+import { independentBotSessions } from "./bot-home";
 import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
 
 export function BotHistoryScreen({ botId }: { botId: string }) {
-  const { listBots, listBotConversations, searchBotHistory, listBotSessionBindings } =
+  const { listBots, listBotConversations, searchBotHistory } =
     useComputerOperations({
       listBots: rawListBots,
       listBotConversations: rawListBotConversations,
-      listBotSessionBindings: rawListBotSessionBindings,
       searchBotHistory: rawSearchBotHistory,
     });
 
@@ -41,20 +40,8 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
     queryKey: ["bot-conversations", serverUrl],
     queryFn: listBotConversations,
   });
-  const conversations = (conversationsQuery.data ?? []).filter(
-    (item) => item.kind === "direct" && item.botId === botId,
-  );
-  const bindings = useQuery({
-    queryKey: ["session-bindings", serverUrl],
-    queryFn: listBotSessionBindings,
-  });
-  const directSessions = conversations.filter((c) => !c.workflow);
-  const pipelineSessions = conversations.filter((c) => !!c.workflow);
-  const bindingFor = (id: string) =>
-    (bindings.data ?? []).find((b) => b.conversationId === id && b.botId === botId);
-  const groupSessions = (bindings.data ?? []).filter(
-    (b) => b.botId === botId && b.kind === "group" && b.threadId,
-  );
+  const directSessions = independentBotSessions(botId, conversationsQuery.data ?? []);
+  const directIds = new Set(directSessions.map((c) => c.id));
   const historyQuery = useInfiniteQuery({
     queryKey: ["bot-history", serverUrl, botId, query],
     queryFn: ({ pageParam }) => searchBotHistory(botId, query, pageParam),
@@ -63,7 +50,7 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
     enabled: !!query,
   });
   const bot = botsQuery.data?.find((item) => item.id === botId);
-  const hits = historyQuery.data?.pages.flatMap((page) => page.hits) ?? [];
+  const hits = (historyQuery.data?.pages.flatMap((page) => page.hits) ?? []).filter((hit) => directIds.has(hit.conversation.id));
 
   return (
     <BotPage title={`${bot?.name ?? "BOT"} · ${botText("历史", "History")}`}>
@@ -74,8 +61,8 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
       >
         <Text style={[styles.intro, { color: theme.textSecondary }]}>
           {botText(
-            "搜索此 BOT 可访问的私聊及群聊记录",
-            "Search this BOT's accessible direct and group chats",
+            "搜索此 BOT 的独立会话记录",
+            "Search this BOT's independent sessions",
           )}
         </Text>
         <View style={[styles.search, { backgroundColor: theme.backgroundElement }]}>
@@ -125,61 +112,9 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
                 }
               />
             ))}
-            {pipelineSessions.length || groupSessions.length ? (
-              <Text style={[styles.intro, { color: theme.textSecondary }]}>
-                {botText("Workflow 关联会话", "Workflow sessions")}
-              </Text>
-            ) : null}
-            {pipelineSessions.map((c) => {
-              const b = bindingFor(c.id);
-              return (
-                <BotRow
-                  key={c.id}
-                  title={b?.ownerName ?? c.name}
-                  subtitle={[
-                    "Pipeline",
-                    b?.stageName,
-                    b?.taskKey,
-                    b?.botName,
-                    workspaceName(c.workspacePath) ?? c.workspacePath,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/bot-chat/[conversationId]",
-                      params: { conversationId: c.id },
-                    })
-                  }
-                />
-              );
-            })}
-            {groupSessions.map((b) => (
-              <BotRow
-                key={b.threadId!}
-                title={b.ownerName ?? b.botName}
-                subtitle={
-                  "Workflow · " +
-                  b.botName +
-                  " · " +
-                  (workspaceName(b.workspacePath) ?? b.workspacePath)
-                }
-                onPress={() =>
-                  router.push({
-                    pathname: "/bot-chat/[conversationId]",
-                    params: {
-                      conversationId: b.conversationId,
-                      memberBotId: b.botId,
-                      memberThreadId: b.threadId!,
-                    },
-                  })
-                }
-              />
-            ))}
             {!conversationsQuery.isPending &&
             !conversationsQuery.error &&
-            !conversations.length &&
-            !groupSessions.length ? (
+            !directSessions.length ? (
               <Text style={[styles.empty, { color: theme.textSecondary }]}>
                 {botText("暂无独立会话", "No independent sessions yet")}
               </Text>

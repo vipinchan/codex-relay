@@ -24,8 +24,10 @@ export function ChatControls({
   selectedModel,
   selectedReasoningEffort,
   selectedServiceTier,
+  readOnly = false,
 }: {
   models: CodexModel[];
+  readOnly?: boolean;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
   onSelectedModelChange: (model: string, reasoningEffort?: ReasoningEffort) => void;
   onSelectedReasoningEffortChange: (reasoningEffort: ReasoningEffort | undefined) => void;
@@ -51,6 +53,7 @@ export function ChatControls({
   }
 
   function openPicker(picker: "model" | "runtime") {
+    if (readOnly) return;
     hapticSelection();
     setActivePicker(picker);
   }
@@ -59,7 +62,8 @@ export function ChatControls({
     <>
       <ChatControlRail
         isFastModeEnabled={isFastModeEnabled}
-        modelDisabled={models.length === 0}
+        modelDisabled={readOnly || models.length === 0}
+        runtimeDisabled={readOnly}
         modelLabel={modelLabel}
         onModelPress={() => openPicker("model")}
         onRuntimePress={() => openPicker("runtime")}

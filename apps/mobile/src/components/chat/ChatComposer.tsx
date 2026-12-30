@@ -250,6 +250,8 @@ export const ChatComposer = memo(function ChatComposer({
   queuedPrompts,
   onAddPlanContext,
   onAttachImage,
+  onAttachFile,
+  attachmentsEnabled = true,
   onCancel,
   onCollaborationModeChange,
   onImplementPlan,
@@ -290,6 +292,8 @@ export const ChatComposer = memo(function ChatComposer({
   queuedPrompts: QueuedComposerPrompt[];
   onAddPlanContext?: (context: string) => void;
   onAttachImage: () => Promise<void> | void;
+  onAttachFile?: () => Promise<void> | void;
+  attachmentsEnabled?: boolean;
   onCancel: () => void;
   onCollaborationModeChange?: (mode: ThreadCollaborationMode) => void;
   onImplementPlan?: () => void;
@@ -493,7 +497,7 @@ export const ChatComposer = memo(function ChatComposer({
     }
   }, [selectedSkills, skills, value]);
 
-  function attachFromSheet() {
+  function attachFromSheet(action: () => Promise<void> | void = onAttachImage) {
     if (isAttachBusy) {
       return;
     }
@@ -502,7 +506,7 @@ export const ChatComposer = memo(function ChatComposer({
     setAttachLaunchPending(true);
     closeAddSheet();
     attachLaunchTimeoutRef.current = setTimeout(() => {
-      Promise.resolve(onAttachImage()).finally(() => setAttachLaunchPending(false));
+      Promise.resolve(action()).finally(() => setAttachLaunchPending(false));
     }, ATTACH_SHEET_DISMISS_DELAY_MS);
   }
 
@@ -1102,7 +1106,7 @@ export const ChatComposer = memo(function ChatComposer({
         />
         <View style={styles.actionRow}>
           <View style={styles.leadingActions}>
-            <Button
+            {attachmentsEnabled ? <Button
               accessibilityLabel="Open add menu"
               onPress={openAddSheet}
               disabled={disabled || isAttachBusy}
@@ -1112,7 +1116,7 @@ export const ChatComposer = memo(function ChatComposer({
               style={styles.iconButton}
             >
               <Icon name="newThread" size={20} tintColor={theme.text} />
-            </Button>
+            </Button> : null}
             {footer ? <View style={styles.footerRow}>{footer}</View> : null}
           </View>
           <ContextUsageRing usage={contextWindowUsage} onPress={onRefreshUsageStatus} />
@@ -1165,8 +1169,16 @@ export const ChatComposer = memo(function ChatComposer({
           title="Photos"
           subtitle={isAttachBusy ? "Opening photo library" : "Choose images from your library"}
           disabled={isAttachBusy}
-          onPress={attachFromSheet}
+          onPress={() => attachFromSheet()}
         />
+        {onAttachFile && attachmentsEnabled ? <SheetActionRow
+          accessibilityLabel="上传资料 / Upload material"
+          icon="file"
+          title="文件 / Files"
+          subtitle="上传资料并发给当前节点 BOT（≤4 MiB）"
+          disabled={isAttachBusy}
+          onPress={() => attachFromSheet(onAttachFile)}
+        /> : null}
         {onCollaborationModeChange ? (
           <SheetActionRow
             accessibilityLabel={isPlanMode ? "Turn off Plan mode" : "Turn on Plan mode"}

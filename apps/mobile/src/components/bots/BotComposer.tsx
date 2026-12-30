@@ -29,16 +29,18 @@ export function BotComposer({
   conversation,
   bots,
   hasRunning,
+  member,
   onCancel,
   onSent,
 }: {
   conversation: BotConversation;
   bots: Bot[];
   hasRunning: boolean;
+  member?: { botId: string; threadId: string; workspacePath: string };
   onCancel: () => void;
   onSent: () => Promise<void>;
 }) {
-  const composerId = botComposerKey(getCodexRelayPairingIdentity(), conversation.id);
+  const composerId = botComposerKey(getCodexRelayPairingIdentity(), member ? JSON.stringify([conversation.id,member.botId,member.threadId]) : conversation.id);
   const composerKey = composerThreadKey(composerId);
   const draft = useSelector(() => chatStore$.composerDraftByThreadId[composerKey].get() ?? "");
   const [selectedMentions, setSelectedMentions] = useState<string[]>([]);
@@ -46,9 +48,9 @@ export function BotComposer({
   const members = conversation.botIds;
   const activeMentions = selectedMentions.filter((id) => members.includes(id));
   const defaultTargets = conversation.defaultBotId ? [conversation.defaultBotId] : [];
-  const targets = mentionPayload(activeMentions, members) ?? defaultTargets;
+  const targets = member ? [member.botId] : mentionPayload(activeMentions, members) ?? defaultTargets;
   const botName = (id: string | null) => bots.find((bot) => bot.id === id)?.name ?? "BOT";
-  const query = mentionQuery(draft);
+  const query = member ? null : mentionQuery(draft);
   const matchingBots =
     query === null
       ? []
@@ -77,7 +79,9 @@ export function BotComposer({
       conversationId: conversation.id,
       supportsImages,
       mentionBotIds: targets,
+      expectedMemberThreadId: member?.threadId,
       onAccepted: (submitted) => {
+        if (member) return;
         if (getComposerDraft(composerId) || getComposerAttachments(composerId).length) return;
         setSelectedMentions((current) => {
           const currentTargets = mentionPayload(current, members) ?? defaultTargets;
@@ -151,16 +155,16 @@ export function BotComposer({
         isRunning={hasRunning}
         footer={
           <View style={styles.routingRow}>
-            <Pressable
+            {!member ? <Pressable
               accessibilityRole="button"
               accessibilityLabel={botText("选择 BOT", "Choose BOTs")}
               onPress={() => setMentionsOpen(true)}
               style={styles.mentionButton}
             >
               <Text style={styles.mentionButtonText}>@</Text>
-            </Pressable>
+            </Pressable> : null}
             <Text numberOfLines={1} style={styles.routingHint}>
-              {activeMentions.length
+              {member ? botText("发送给：", "To: ") + botName(member.botId) : activeMentions.length
                 ? botText("发送给：", "To: ") +
                   members
                     .filter((id) => activeMentions.includes(id))
@@ -178,9 +182,9 @@ export function BotComposer({
         rateLimitBuckets={limitsQuery.data?.buckets ?? []}
         skills={[]}
         skillsLoadState="idle"
-        workspacePath={conversation.workspacePath}
+        workspacePath={member?.workspacePath ?? conversation.workspacePath}
       />
-      <AppBottomSheet
+      {!member ? <AppBottomSheet
         title={botText("选择回复 BOT", "Choose responding BOTs")}
         subtitle={botText(
           "可多选；未选择时由默认 BOT 回复。",
@@ -222,7 +226,7 @@ export function BotComposer({
         >
           <Text style={styles.primaryText}>{botText("完成", "Done")}</Text>
         </Pressable>
-      </AppBottomSheet>
+      </AppBottomSheet> : null}
     </View>
   );
 }

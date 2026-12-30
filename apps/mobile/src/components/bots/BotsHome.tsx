@@ -1,8 +1,8 @@
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 
@@ -18,14 +18,16 @@ import {
   getCodexRelayCacheIdentity,
   hasCodexRelaySession,
   listBotsIncludingArchived as rawListBots,
+  listBotConversations as rawListBotConversations,
 } from "@/lib/codex-relay-api";
 
-import { botHomeSummary } from "./bot-home";
+import { botHomeSummary, resolveDirectBotConversation } from "./bot-home";
 import { BotAvatar, BotRow, botError, botText } from "./bot-ui";
 
 export function BotsHome() {
-  const { listBots } = useComputerOperations({
+  const { listBots, listBotConversations } = useComputerOperations({
     listBots: rawListBots,
+    listBotConversations: rawListBotConversations,
   });
 
   const theme = useTheme();
@@ -36,6 +38,7 @@ export function BotsHome() {
   const [focused, setFocused] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const opening = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,9 +73,23 @@ export function BotsHome() {
     }
   }
 
-  const openBot = (botId: string) => {
+  const openBot = async (botId: string) => {
+    if (opening.current) return;
     Keyboard.dismiss();
-    router.push({ pathname: "/bot/[botId]", params: { botId } });
+    if (allBots.find((bot) => bot.id === botId)?.archivedAt) {
+      router.push({ pathname: "/bot/[botId]", params: { botId } });
+      return;
+    }
+    opening.current = true;
+    try {
+      const latest = await resolveDirectBotConversation(botId, listBotConversations);
+      if (latest) router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: latest.id } });
+      else router.push({ pathname: "/bot/[botId]", params: { botId } });
+    } catch (error) {
+      Alert.alert(botText("无法加载会话", "Could not load sessions"), botError(error));
+    } finally {
+      opening.current = false;
+    }
   };
   const createBot = () => {
     Keyboard.dismiss();
@@ -85,7 +102,7 @@ export function BotsHome() {
           <Pressable
             key={bot.id}
             accessibilityRole="button"
-            accessibilityLabel={botText(`BOT 详情 ${bot.name}`, `BOT details ${bot.name}`)}
+            accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
             onPress={() => openBot(bot.id)}
             style={({ pressed }) => [styles.desktopCard, pressed && styles.pressed]}
           >
@@ -267,10 +284,7 @@ export function BotsHome() {
                 </View>
               ) : undefined
             }
-            onPress={() => {
-              Keyboard.dismiss();
-              router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } });
-            }}
+            onPress={() => openBot(bot.id)}
           />
         ))}
         {!visibleBots.length ? (

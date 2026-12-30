@@ -1233,8 +1233,9 @@ export async function deleteBotConversation(conversationId: string): Promise<voi
   await request(apiPaths.botConversation(conversationId), { method: "DELETE" }, () => undefined);
 }
 
-export async function stopBotConversation(conversationId: string): Promise<void> {
-  await request(apiPaths.botStop(conversationId), { method: "POST" }, () => undefined);
+export async function stopBotConversation(conversationId: string, member?: { botId: string; threadId: string }): Promise<void> {
+  const query = member ? "?" + new URLSearchParams({memberBotId:member.botId, memberThreadId:member.threadId}).toString() : "";
+  await request(apiPaths.botStop(conversationId) + query, { method: "POST" }, () => undefined);
 }
 
 export async function listBotMessages(conversationId: string, cursor?: string) {
@@ -1252,6 +1253,7 @@ export async function sendBotMessage(
     requestId: string;
     text: string;
     mentionBotIds?: string[];
+    expectedMemberThreadId?: string;
     attachments?: PromptAttachment[];
     skills?: PromptSkill[];
   },
@@ -1472,10 +1474,13 @@ export async function listWorkspaceDirectories(
 }
 
 export async function getWorkspaceChanges(
-  input?: WorkspaceSelectionRequest,
+  input?: WorkspaceSelectionRequest & { rootOnly?: boolean },
 ): Promise<WorkspaceChangesResponse> {
   const workspacePath = input?.workspacePath?.trim();
-  const query = workspacePath ? `?workspacePath=${encodeURIComponent(workspacePath)}` : "";
+  const params = new URLSearchParams();
+  if (workspacePath) params.set("workspacePath",workspacePath);
+  if (input?.rootOnly) params.set("rootOnly","1");
+  const query = params.size ? "?" + params.toString() : "";
   return request(
     `${apiPaths.workspaceChanges}${query}`,
     undefined,

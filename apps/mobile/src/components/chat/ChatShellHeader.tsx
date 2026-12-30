@@ -19,19 +19,27 @@ export function ChatShellHeader({
   subtitle,
   title,
   trailingActions,
+  onTitlePress,
+  titleActionLabel,
 }: {
   leadingAction?: ChatShellAction;
   subtitle: string;
   title: string;
   trailingActions: readonly ChatShellAction[];
+  onTitlePress?: () => void;
+  titleActionLabel?: string;
 }) {
   return (
     <View pointerEvents="box-none" style={styles.header}>
       {leadingAction ? <HeaderButton action={leadingAction} /> : null}
-      <View pointerEvents="none" style={styles.titleGroup}>
-        <ThemedText type="smallBold" style={styles.title} numberOfLines={1}>
-          {title}
-        </ThemedText>
+      <Pressable disabled={!onTitlePress} onPress={onTitlePress} accessibilityRole={onTitlePress ? "button" : undefined}
+        accessibilityLabel={titleActionLabel} style={styles.titleGroup}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <ThemedText type="smallBold" style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>
+            {title}
+          </ThemedText>
+          {onTitlePress ? <Icon name="chevronRight" size={14} tintColor={undefined} /> : null}
+        </View>
         <ThemedText
           type="small"
           themeColor="textSecondary"
@@ -40,7 +48,7 @@ export function ChatShellHeader({
         >
           {subtitle}
         </ThemedText>
-      </View>
+      </Pressable>
       <View pointerEvents="box-none" style={styles.headerActions}>
         {trailingActions.map((action) => (
           <HeaderButton key={action.label} action={action} />

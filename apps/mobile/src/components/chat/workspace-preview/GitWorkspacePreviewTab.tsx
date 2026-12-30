@@ -38,6 +38,7 @@ const DIFF_PATCH_LINE_RENDER_LIMIT = 220;
 
 export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
   isRunning,
+  readOnly = false,
   isLoadingChanges,
   workspaceChanges,
   workspaceChangesError,
@@ -47,6 +48,7 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
   onRefreshChanges,
 }: {
   isRunning: boolean;
+  readOnly?: boolean;
   isLoadingChanges: boolean;
   workspaceChanges?: WorkspaceChangesResponse;
   workspaceChangesError?: string;
@@ -84,7 +86,7 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
 
   function confirmPublishAction() {
     const action = publishConfirmation;
-    if (!action) {
+    if (readOnly || !action) {
       return;
     }
 
@@ -136,7 +138,7 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
             layout={gitPreviewLayoutTransition}
             style={styles.diffStack}
           >
-            <DiffActions
+            {readOnly ? <ThemedText type="smallBold">{workspaceChanges.currentBranch ?? "Git"} · 只读</ThemedText> : <DiffActions
               isRunning={isRunning}
               changes={workspaceChanges}
               pendingAction={pendingAction}
@@ -147,7 +149,7 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
               }
               onCommitPush={() => setPublishConfirmation("commit-push")}
               onCreatePullRequest={() => setPublishConfirmation("pr")}
-            />
+            />}
             <DiffSummary changes={workspaceChanges} />
             {workspaceChanges.files.length > 0 ? (
               <DiffFilesPreview files={workspaceChanges.files} />
@@ -184,7 +186,7 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
             layout={gitPreviewLayoutTransition}
             style={styles.diffStack}
           >
-            {workspaceChanges ? (
+            {workspaceChanges && !readOnly ? (
               <DiffActions
                 isRunning={isRunning}
                 changes={workspaceChanges}

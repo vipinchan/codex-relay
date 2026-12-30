@@ -10,6 +10,7 @@ describe("BOT pending sends", () => {
   it("recovers the original request and images when the screen or app reloads", async () => {
     const submitted = {
       requestId: "uncertain-request",
+      expectedMemberThreadId: "group-member-thread",
       text: "What is in this photo?",
       draftText: "What is in this photo?",
       attachmentIds: ["photo"],

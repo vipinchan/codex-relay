@@ -3002,6 +3002,13 @@ export function createApp(options: AppOptions = {}) {
         apiError("no_bot", "No active BOT is available for this message."),
         409,
       );
+    const expectedMemberThreadId = parsed.data.expectedMemberThreadId;
+    const memberThread = expectedMemberThreadId && conversation.kind === "group" &&
+      mentionIds?.length === 1 && orderedBots.length === 1
+      ? await store.getThread(conversation.id, orderedBots[0]!.id) : undefined;
+    if (expectedMemberThreadId && memberThread?.threadId !== expectedMemberThreadId)
+      return secureJson(c, options.pairing, secureSessionsByTokenHash,
+        apiError("stale_member_session", "The original Group member session is unavailable."), 409);
     const attachments = parsed.data.attachments ?? [];
     for (const attachment of attachments) {
       if (attachment.path) {
@@ -3127,7 +3134,13 @@ export function createApp(options: AppOptions = {}) {
     if (created.created) {
       for (const reply of replies) {
         const bot = orderedBots.find((member) => member.id === reply.botId);
-        if (bot) botRuntime.schedule(conversation, bot, message, reply);
+        if (bot) {
+          if (expectedMemberThreadId && memberThread) {
+            await store.setMessageRuntime(reply.id, {threadId: expectedMemberThreadId,
+              ...(memberThread.workspacePath ? {workspacePath: memberThread.workspacePath} : {})});
+          }
+          botRuntime.schedule(conversation, bot, message, reply, undefined, expectedMemberThreadId);
+        }
       }
     }
     return secureJson(
@@ -3149,6 +3162,20 @@ export function createApp(options: AppOptions = {}) {
         apiError("not_found", "Conversation not found."),
         404,
       );
+    }
+    const memberBotId = c.req.query("memberBotId"), memberThreadId = c.req.query("memberThreadId");
+    if (memberBotId || memberThreadId) {
+      const store = await botStore;
+      const group = await store.getConversation(conversationId);
+      const binding = memberBotId && group?.kind === "group" && group.botIds.includes(memberBotId)
+        ? await store.getThread(conversationId, memberBotId) : undefined;
+      if (!memberBotId || !memberThreadId || binding?.threadId !== memberThreadId)
+        return secureJson(c, options.pairing, secureSessionsByTokenHash,
+          apiError("stale_member_session", "The original Group member session is unavailable."), 409);
+      await cancelBotApprovals((context) => context.conversationId === conversationId && context.botId === memberBotId);
+      const interruptedReplyIds = await botRuntime.stopBot(memberBotId, conversationId);
+      return secureJson(c, options.pairing, secureSessionsByTokenHash,
+        StopBotConversationResponseSchema.parse({ interruptedReplyIds }));
     }
     await cancelBotApprovals((context) => context.conversationId === conversationId);
     const interruptedReplyIds = await botRuntime.stopConversation(conversationId);
@@ -3753,6 +3780,12 @@ export function createApp(options: AppOptions = {}) {
         );
       }
 
+      if (c.req.query("rootOnly") === "1") {
+        const root = await git(selectedWorkspacePath.path, ["rev-parse", "--show-toplevel"]).then((value) => realpath(value.trim())).catch(() => undefined);
+        if (root !== await realpath(selectedWorkspacePath.path))
+          return secureJson(c, options.pairing, secureSessionsByTokenHash,
+            apiError("workspace_changes_unavailable", "No independent Git repository in this session workspace."), 400);
+      }
       const changes = await readWorkspaceChanges(selectedWorkspacePath.path);
       const response = WorkspaceChangesResponseSchema.parse({
         workspacePath: selectedWorkspacePath.path,

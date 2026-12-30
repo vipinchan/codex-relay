@@ -285,6 +285,7 @@ export const SendBotMessageRequestSchema = z
     attachments: z.lazy(() => z.array(PromptAttachmentSchema).max(6)).optional(),
     skills: z.lazy(() => z.array(PromptSkillSchema).max(12)).optional(),
     mentionBotIds: z.array(z.string().uuid()).optional(),
+    expectedMemberThreadId: z.string().trim().min(1).max(256).optional(),
   })
   .refine((input) => input.text.length > 0 || Boolean(input.attachments?.length), {
     message: "A message needs text or an image.",

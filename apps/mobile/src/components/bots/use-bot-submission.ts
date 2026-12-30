@@ -27,6 +27,7 @@ export function useBotSubmission({
   supportsImages = true,
   isBlocked,
   mentionBotIds,
+  expectedMemberThreadId,
   onAccepted,
   onSent,
 }: {
@@ -35,6 +36,7 @@ export function useBotSubmission({
   supportsImages?: boolean;
   isBlocked?: () => boolean;
   mentionBotIds?: string[];
+  expectedMemberThreadId?: string;
   onAccepted?: (submitted: BotSubmission) => void;
   onSent: () => Promise<void>;
 }) {
@@ -94,7 +96,12 @@ export function useBotSubmission({
         skills: getComposerSkills(composerId),
       }),
       ...(mentionBotIds ? { mentionBotIds: [...mentionBotIds] } : {}),
+      ...(expectedMemberThreadId ? {expectedMemberThreadId} : {}),
     };
+    if (expectedMemberThreadId && submitted.expectedMemberThreadId !== expectedMemberThreadId) {
+      setError(botText("原成员会话已变更，请放弃旧请求后重试。", "The original member session has changed. Discard the old request."));
+      return;
+    }
     if (!submitted.text && !submitted.attachments.length) return;
     if (!retry && submitted.attachments.length && !supportsImages) {
       Alert.alert(

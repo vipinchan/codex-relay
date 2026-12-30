@@ -1074,6 +1074,13 @@ describe("Codex Relay server routes", () => {
       currentBranch: "main",
     });
     expect(body.diff).toContain("+hello thread");
+    const exact = await app.request(`/v1/workspace/changes?workspacePath=${encodeURIComponent(threadWorkspacePath)}&rootOnly=1`);
+    expect(exact.status).toBe(200);
+    const memberPath = join(threadWorkspacePath, "member");
+    await mkdir(memberPath);
+    const nested = await app.request(`/v1/workspace/changes?workspacePath=${encodeURIComponent(memberPath)}&rootOnly=1`);
+    expect(nested.status).toBe(400);
+    expect((await nested.text())).not.toContain("hello thread");
   }, 15_000);
 
   it("checks out a workspace branch", async () => {

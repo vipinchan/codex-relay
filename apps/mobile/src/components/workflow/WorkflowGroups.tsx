@@ -14,6 +14,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "@/components/bots/bot-ui";
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { DesktopWorkflowTable } from "./DesktopWorkflowTable";
+import { WorkflowSectionHeading } from "./WorkflowSectionHeading";
 import { NewChatWorkspaceScreen } from "@/components/chat/NewChatWorkspaceScreen";
 import { Text } from "@/components/ui/text";
 import { Icon } from "@/components/ui/icon";
@@ -36,7 +37,12 @@ import {
   listBots,
 } from "@/lib/codex-relay-api";
 
-export function WorkflowGroups({ paired, term }: { paired: boolean; term: string }) {
+export function WorkflowGroups({ paired, term, collapsed = false, onToggleCollapse = () => {} }: {
+  paired: boolean;
+  term: string;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+}) {
   const server = getCodexRelayCacheIdentity();
   const theme = useTheme();
   const desktop = useDesktopNavigation();
@@ -62,9 +68,13 @@ export function WorkflowGroups({ paired, term }: { paired: boolean; term: string
   return (
     <View style={{ gap: 10, marginTop: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontWeight: "600", fontSize: 16 }}>
-          {botText("群组协作实例", "Group collaboration instances")} {rows.length}
-        </Text>
+        <WorkflowSectionHeading
+          title={botText("群组协作实例", "Group collaboration instances")}
+          count={rows.length}
+          collapsed={collapsed}
+          searchActive={!!term}
+          onToggle={onToggleCollapse}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={botText("新建 Group 实例", "New Group instance")}
@@ -82,7 +92,7 @@ export function WorkflowGroups({ paired, term }: { paired: boolean; term: string
           {botError(groups.error)}
         </Text>
       ) : null}
-      {desktop ? (
+      {!collapsed && (desktop ? (
         <DesktopWorkflowTable
           columns={[
             { title: botText("群组名称", "Group"), weight: 1.7 },
@@ -164,8 +174,8 @@ export function WorkflowGroups({ paired, term }: { paired: boolean; term: string
             <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
           </Pressable>
         ))
-      )}
-      {paired && !groups.isLoading && !groups.error && !rows.length ? (
+      ))}
+      {!collapsed && paired && !groups.isLoading && !groups.error && !rows.length ? (
         <Text style={{ color: theme.textSecondary }}>
           {botText("暂无匹配 Group 实例", "No matching Group instances")}
         </Text>
@@ -177,10 +187,14 @@ export function WorkflowGroupTemplates({
   paired,
   term,
   filter = "all",
+  collapsed = false,
+  onToggleCollapse = () => {},
 }: {
   paired: boolean;
   term: string;
   filter?: WorkflowTemplateFilter;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }) {
   const server = getCodexRelayCacheIdentity();
   const theme = useTheme();
@@ -196,9 +210,13 @@ export function WorkflowGroupTemplates({
   return (
     <View style={{ gap: 10, marginTop: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontWeight: "600", fontSize: 16 }}>
-          {botText("Group · 群组模板", "Group · Templates")}
-        </Text>
+        <WorkflowSectionHeading
+          title={botText("Group · 群组模板", "Group · Templates")}
+          count={visible.length}
+          collapsed={collapsed}
+          searchActive={!!term}
+          onToggle={onToggleCollapse}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={botText("新建 Group 模板", "New Group template")}
@@ -216,7 +234,7 @@ export function WorkflowGroupTemplates({
           {botError(q.error)}
         </Text>
       ) : null}
-      {visible.map((t) => (
+      {!collapsed && visible.map((t) => (
         <Pressable
           key={t.id}
           accessibilityRole="button"

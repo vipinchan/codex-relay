@@ -5,6 +5,7 @@ import type { ListThreadsResponse } from "codex-relay/api-schema";
 
 const state = vi.hoisted(() => ({
   mode: "time",
+  bindings: [] as unknown[],
   fetching: false,
   pending: false,
   error: null as Error | null,
@@ -57,7 +58,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({}),
   useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) =>
     queryKey[0] === "session-bindings"
-      ? { data: [], refetch: vi.fn() }
+      ? { data: state.bindings, refetch: vi.fn() }
       : {
           data: state.data,
           error: state.queryError,
@@ -144,6 +145,7 @@ describe("conversation list paging interaction", () => {
     state.loadOlder.mockResolvedValue(undefined);
     state.refresh.mockResolvedValue(undefined);
     state.mode = "time";
+    state.bindings = [];
     state.data.nextCursor = "older";
     state.pending = false;
     state.error = null;
@@ -218,4 +220,14 @@ describe("conversation list paging interaction", () => {
     (state.list!.onEndReached as () => void)();
     expect(state.loadOlder).not.toHaveBeenCalled();
   });
+});
+
+it("lists only free sessions by default and removes duplicated source filters", () => {
+  state.bindings = [{ threadId: "managed", conversationId: "c1", botId: "b", botName: "Managed BOT", kind: "direct", origin: "bot", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", state: "idle", workspacePath: "/workspace/project" }];
+  const markup = renderToStaticMarkup(<ConversationsHome />);
+  expect(JSON.stringify(state.list?.sections)).not.toContain("managed");
+  expect(JSON.stringify(state.list?.sections)).toContain("recent");
+  expect(markup).not.toContain("Filter by BOT");
+  expect(markup).not.toContain("Workflow");
+  state.bindings = [];
 });

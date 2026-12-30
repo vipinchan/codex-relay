@@ -28,6 +28,8 @@ function parseSubmission(input: unknown): BotSubmission {
     ...(value.mentionBotIds !== undefined
       ? { mentionBotIds: BotSchema.shape.id.array().parse(value.mentionBotIds) }
       : {}),
+    ...(typeof value.expectedMemberThreadId === "string" && value.expectedMemberThreadId.trim()
+      ? { expectedMemberThreadId: value.expectedMemberThreadId } : {}),
   };
 }
 

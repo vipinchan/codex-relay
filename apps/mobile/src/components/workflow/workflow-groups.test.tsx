@@ -37,6 +37,7 @@ vi.mock("@/lib/codex-relay-api", () => ({
   getCodexRelayCacheIdentity: () => "test",
   listBotConversations: () => undefined,
   listBots: () => undefined,
+  listWorkflowGroupTemplates: () => undefined,
 }));
 vi.mock("expo-router", () => ({ router: { push: state.push } }));
 vi.mock("@tanstack/react-query", () => ({
@@ -45,6 +46,8 @@ vi.mock("@tanstack/react-query", () => ({
     data:
       queryKey[0] === "bots"
         ? [{ id: "b", name: "Editor" }]
+        : queryKey[0] === "workflow-group-templates"
+          ? [{ id: "template-original", name: "Team Template", botIds: ["b"], publishedVersion: 1 }]
         : [
             {
               id: "group-original",
@@ -70,7 +73,7 @@ vi.mock("@/components/bots/bot-ui", () => ({
     return label;
   },
 }));
-import { WorkflowGroups } from "./WorkflowGroups";
+import { WorkflowGroups, WorkflowGroupTemplates } from "./WorkflowGroups";
 it("moves existing Group entries without changing their IDs; direct BOT chats stay excluded", () => {
   const html = renderToStaticMarkup(<WorkflowGroups paired term="editor" />);
   expect(html).toContain("Team");
@@ -82,4 +85,27 @@ it("moves existing Group entries without changing their IDs; direct BOT chats st
   });
   state.actions["New Group instance"]();
   expect(state.push).toHaveBeenCalledWith("/workflow-group/new");
+});
+
+it("collapses group instance cards without hiding the create action or section count", () => {
+  const toggle = vi.fn();
+  const html = renderToStaticMarkup(<WorkflowGroups paired term="" collapsed onToggleCollapse={toggle} />);
+  expect(html).toContain("Group collaboration instances");
+  expect(html).not.toContain("Team");
+  state.actions["Group collaboration instances, 1"]();
+  expect(toggle).toHaveBeenCalledOnce();
+  state.actions["New Group instance"]();
+  expect(state.push).toHaveBeenCalledWith("/workflow-group/new");
+});
+
+it("collapses group templates independently without hiding creation", () => {
+  const toggle = vi.fn();
+  const html = renderToStaticMarkup(<WorkflowGroupTemplates paired term="" collapsed onToggleCollapse={toggle} />);
+  expect(html).toContain("Group · Templates");
+  expect(html).not.toContain("Team Template");
+  state.actions["Group · Templates, 1"]();
+  expect(toggle).toHaveBeenCalledOnce();
+  state.actions["New Group template"]();
+  expect(state.push).toHaveBeenCalledWith("/workflow-group/template");
+  expect(renderToStaticMarkup(<WorkflowGroupTemplates paired term="" collapsed={false} onToggleCollapse={toggle} />)).toContain("Team Template");
 });

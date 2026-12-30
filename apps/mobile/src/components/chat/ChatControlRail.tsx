@@ -11,6 +11,7 @@ import type { RuntimePickerOption } from "./RuntimeModeSheet";
 export function ChatControlRail({
   isFastModeEnabled,
   modelDisabled,
+  runtimeDisabled = false,
   modelLabel,
   onModelPress,
   onRuntimePress,
@@ -18,6 +19,7 @@ export function ChatControlRail({
 }: {
   isFastModeEnabled: boolean;
   modelDisabled: boolean;
+  runtimeDisabled?: boolean;
   modelLabel: string;
   onModelPress: () => void;
   onRuntimePress: () => void;
@@ -29,6 +31,7 @@ export function ChatControlRail({
       <View style={styles.controlRail}>
         <ControlPillButton
           accessibilityLabel={`Runtime mode ${runtimeOption.compactLabel}`}
+          disabled={runtimeDisabled}
           icon={runtimeOption.icon}
           label={runtimeOption.compactLabel}
           onPress={onRuntimePress}

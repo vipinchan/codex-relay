@@ -29,12 +29,22 @@ export function botHomeSummary(instructions: string): string | undefined {
   return undefined;
 }
 
-export async function resolveDirectBotConversation<
-  Conversation extends { kind: "direct" | "group"; botId?: string | null; workflow?: unknown },
->(botId: string, list: () => Promise<Conversation[]>): Promise<Conversation | undefined> {
-  const conversations = await list();
-  return conversations.find(
-    (conversation) =>
-      conversation.kind === "direct" && conversation.botId === botId && !conversation.workflow,
-  );
+type BotConversationIdentity = {
+  kind: "direct" | "group";
+  botId?: string | null;
+  workflow?: unknown;
+  updatedAt?: string;
+};
+
+export function independentBotSessions<T extends BotConversationIdentity>(botId: string, conversations: T[]): T[] {
+  return conversations
+    .filter((c) => c.kind === "direct" && c.botId === botId && !c.workflow)
+    .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+}
+
+export async function resolveDirectBotConversation<T extends BotConversationIdentity>(
+  botId: string,
+  list: () => Promise<T[]>,
+): Promise<T | undefined> {
+  return independentBotSessions(botId, await list())[0];
 }

@@ -7,6 +7,7 @@ type Action = { accessibilityLabel?: string; onPress: () => void; children: Reac
 
 const ui = vi.hoisted(() => ({
   state: [] as unknown[],
+  sessions: [] as unknown[],
   desktop: false,
   cursor: 0,
   actions: {} as Record<string, () => void>,
@@ -77,12 +78,12 @@ vi.mock("@/components/chat/desktop-navigation-context", () => ({
 vi.mock("@/components/chat/DesktopNavigationRail", () => ({
   DesktopNavigationRail: () => <span>Desktop navigation</span>,
 }));
-vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () => ({}) }));
+vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: (operations: unknown) => operations }));
 vi.mock("@/lib/codex-relay-api", () => ({
   getCodexRelayCacheIdentity: () => "test",
   hasCodexRelaySession: () => true,
   createBotConversation: () => undefined,
-  listBotConversations: () => undefined,
+  listBotConversations: async () => ui.sessions,
   listBots: () => undefined,
   listBotsIncludingArchived: () => undefined,
   listThreads: () => undefined,
@@ -107,6 +108,7 @@ vi.mock("./bot-ui", () => ({
     return title;
   },
   botText: (_zh: string, en: string) => en,
+  botError: String,
 }));
 
 import { BotsHome } from "./BotsHome";
@@ -120,7 +122,7 @@ function renderHome() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("opens search on demand, retains the filter after selecting a result, and clears on close", () => {
+it("opens search on demand, retains the filter after selecting a result, and clears on close", async () => {
   vi.stubGlobal("React", React);
   expect(renderHome()).not.toContain("其他组");
   expect(ui.input).toBeUndefined();
@@ -151,11 +153,11 @@ it("opens search on demand, retains the filter after selecting a result, and cle
   ui.actions["Search BOTs"]();
   renderHome();
   expect(ui.input?.value).toBe("");
-  ui.actions.Muse();
+  await ui.actions.Muse();
   expect(ui.push).toHaveBeenCalledWith({ pathname: "/bot/[botId]", params: { botId: "muse" } });
 });
 
-it("uses one BOT identity in desktop sidebar and cards, with a shared search and separate create entry", () => {
+it("uses one BOT identity in desktop sidebar and cards, with a shared search and separate create entry", async () => {
   vi.stubGlobal("React", React);
   ui.state = [];
   ui.desktop = true;
@@ -164,9 +166,8 @@ it("uses one BOT identity in desktop sidebar and cards, with a shared search and
     expect(markup).toContain("BOT management");
     expect(markup).toContain("Desktop navigation");
     expect(ui.actions["Open BOT Muse"]).toBeTypeOf("function");
-    expect(ui.actions["BOT details Muse"]).toBeTypeOf("function");
-    ui.actions["Open BOT Muse"]();
-    ui.actions["BOT details Muse"]();
+    // Both desktop presentations call the same open action.
+    await ui.actions["Open BOT Muse"]();
     expect(ui.push).toHaveBeenLastCalledWith({ pathname: "/bot/[botId]", params: { botId: "muse" } });
     expect(ui.actions["Create a BOT"]).toBeTypeOf("function");
     ui.actions["Search BOTs"]();
@@ -176,4 +177,20 @@ it("uses one BOT identity in desktop sidebar and cards, with a shared search and
     ui.actions["Close search"]();
     expect(renderHome()).toContain("Muse");
   } finally { ui.desktop = false; ui.state = []; }
+});
+
+it.each([false,true])("opens the newest independent session rather than the BOT profile (desktop=%s)", async (desktop) => {
+  vi.stubGlobal("React", React);
+  ui.desktop = desktop;
+  ui.state = [];
+  ui.sessions = [
+    {id:"old",kind:"direct",botId:"muse",updatedAt:"2026-12-01T00:00:00Z"},
+    {id:"pipeline",kind:"direct",botId:"muse",updatedAt:"2026-12-04T00:00:00Z",workflow:{runId:"r"}},
+    {id:"latest",kind:"direct",botId:"muse",updatedAt:"2026-12-02T00:00:00Z"},
+  ];
+  try {
+    renderHome();
+    await ui.actions[desktop ? "Open BOT Muse" : "Muse"]();
+    expect(ui.push).toHaveBeenLastCalledWith({pathname:"/bot-chat/[conversationId]",params:{conversationId:"latest"}});
+  } finally { ui.desktop = false; ui.state = []; ui.sessions = []; }
 });
