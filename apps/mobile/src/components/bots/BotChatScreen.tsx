@@ -1,3 +1,5 @@
+import { buildBotRows } from "./bot-timeline";
+import type { InputAnswerKind } from "codex-relay/api-schema";
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,9 +39,12 @@ import {
   listBotsIncludingArchived as rawListBots,
   stopBotConversation as rawStopBotConversation,
   sendWorkflowSupplement as rawSendWorkflowSupplement,
+  resolveApproval as rawResolveApproval,
 } from "@/lib/codex-relay-api";
 import { mergeBotMessagePages } from "./bot-compose";
 import { BotComposer } from "./BotComposer";
+import { InputRequestSheet } from "@/components/chat/InputRequestSheet";
+import { pendingBotInputRequest } from "./bot-input-request";
 import { BotMessageRow } from "./BotMessageRow";
 import { BotDirectComposer } from "./BotDirectComposer";
 import { WorkflowSupplementComposer } from "./WorkflowSupplementComposer";
@@ -52,7 +57,7 @@ const tr = (cn: string, en: string) => (zh ? cn : en);
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : tr("操作失败", "Operation failed");
 
-const buildBotRows = (messages: BotMessage[]) => messages;
+
 const botRowKey = (message: BotMessage) => message.id;
 const isUserBotRow = (message: BotMessage) => message.sender === "user";
 function latestUserMessageId(messages: BotMessage[]) {
@@ -93,6 +98,7 @@ export function BotChatScreen({
     sendWorkflowSupplement,
     submitWorkflowCollaboration,
     uploadWorkflowCollaborationMaterial,
+    resolveApproval,
   } = useComputerOperations({
     getBotConversation: rawGetBotConversation,
     getWorkflowRun: rawGetWorkflowRun,
@@ -103,6 +109,7 @@ export function BotChatScreen({
     sendWorkflowSupplement: rawSendWorkflowSupplement,
     submitWorkflowCollaboration: rawSubmitWorkflowCollaboration,
     uploadWorkflowCollaborationMaterial: rawUploadWorkflowCollaborationMaterial,
+    resolveApproval: rawResolveApproval,
   });
 
   const queryClient = useQueryClient();
@@ -113,7 +120,8 @@ export function BotChatScreen({
   const [stopping, setStopping] = useState(false);
   const [uploadingMaterial, setUploadingMaterial] = useState(false);
   const uploadingMaterialRef = useRef(false);
-  const [taskExpanded, setTaskExpanded] = useState(false);
+  const [taskDisclosure, setTaskDisclosure] = useState<{id:string; expanded:boolean}>();
+  const taskIsExpanded = (id:string) => taskDisclosure?.id === id ? taskDisclosure.expanded : id === messageId;
   const [focused, setFocused] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(initialPreview);
@@ -182,6 +190,8 @@ export function BotChatScreen({
     queryKey: ["workflow-run", serverUrl, workflow?.runId],
     queryFn: () => getWorkflowRun(workflow!.runId),
     enabled: !!workflow?.runId,
+    refetchInterval: (query) => focused && workflow?.runId &&
+      !["completed","cancelled"].includes(query.state.data?.state ?? "") ? 1500 : false,
   });
   const boundStage = workflowRun.data?.stages.find((stage) => stage.id === workflow?.stageId);
   const nodeState = boundStage?.state;
@@ -196,6 +206,23 @@ export function BotChatScreen({
     setPreviewOpen(true);
   };
   const hasRunning = messages.some((message) => message.status === "running");
+  const pendingInput = pendingBotInputRequest(messages);
+  const [answeredInputId,setAnsweredInputId]=useState<string>();
+  const activeInput=pendingInput?.id!==answeredInputId?pendingInput:undefined;
+  const respondInput=async (decision:"approve"|"cancel",answers?:string[][],answerKinds?:InputAnswerKind[])=>{
+    if(!activeInput)return false;
+    try {
+      await resolveApproval(activeInput.id,{decision,...(answers?{answerGroups:answers,answerKinds,answers:answers.map(group=>group[0]??"")}:{})});
+      setAnsweredInputId(activeInput.id);
+      await Promise.all([messagesQuery.refetch(),conversationQuery.refetch()]);
+      return true;
+    } catch(error) {
+      Alert.alert(tr("回答失败","Answer failed"),errorText(error));
+      void messagesQuery.refetch();
+      return false;
+    }
+  };
+
   const controller = useMessageListController<BotMessage, BotMessage>({
     timelineKey,
     messages,
@@ -373,15 +400,16 @@ export function BotChatScreen({
         ) : null}
         <MessageList
           controller={controller}
+          extraData={taskDisclosure ?? messageId}
           renderItem={({ item }) =>
             workflow && item.sender === "user" && item.seq === 1 ? (
               <View>
-                <Pressable accessibilityRole="button" accessibilityLabel={taskExpanded ? tr("折叠节点任务","Collapse stage task") : tr("展开节点任务","Expand stage task")} accessibilityState={{expanded:taskExpanded}} onPress={() => setTaskExpanded((value) => !value)}
+                <Pressable accessibilityRole="button" accessibilityLabel={taskIsExpanded(item.id) ? tr("折叠节点任务","Collapse stage task") : tr("展开节点任务","Expand stage task")} accessibilityState={{expanded:taskIsExpanded(item.id)}} onPress={() => setTaskDisclosure((value) => ({id:item.id,expanded:!(value?.id === item.id ? value.expanded : item.id === messageId)}))}
                   style={{margin:12,padding:12,borderRadius:10,backgroundColor:theme.backgroundElement,flexDirection:"row",alignItems:"center",gap:8}}>
-                  <Icon name={taskExpanded ? "expand" : "chevronRight"} size={16} tintColor={theme.textSecondary}/>
+                  <Icon name={taskIsExpanded(item.id) ? "expand" : "chevronRight"} size={16} tintColor={theme.textSecondary}/>
                   <Text style={{flex:1,fontWeight:"600"}}>{tr("节点任务 · 完整指令","Stage task · Full instruction")}</Text>
                 </Pressable>
-                {taskExpanded || item.id === messageId ? <BotDirectMessageRow message={item} isSource={item.id === messageId} isActiveReply={false}
+                {taskIsExpanded(item.id) ? <BotDirectMessageRow message={item} isSource={item.id === messageId} isActiveReply={false}
                   onOpenMarkdownAttachment={(target)=> {const path=botPreviewMarkdownPath(target.path,workspacePath); if(path && workspacePath) openWorkspacePreview(path);}} /> : null}
               </View>
             ) : conversation?.kind === "direct" || memberView || item.sender === "user" ? (
@@ -434,9 +462,6 @@ export function BotChatScreen({
           ) : null}
           {hasRunning && !memberView && !conversation?.workflow ? (
             <View style={styles.progressRow}>
-              <Text style={styles.progressHint}>
-                {tr("BOT 正在依次回复", "BOTs are responding in order")}
-              </Text>
               <Pressable
                 accessibilityRole="button"
                 disabled={stopping}
@@ -448,7 +473,13 @@ export function BotChatScreen({
               </Pressable>
             </View>
           ) : null}
-          {conversation?.kind === "direct" ? (
+          {activeInput ? (
+            <View>
+              <InputRequestSheet key={activeInput.id} questions={activeInput.questions} autoOpen
+                onSubmit={(answers,kinds)=>respondInput("approve",answers,kinds)}
+                onSkip={()=>respondInput("cancel")} />
+            </View>
+          ) : conversation?.kind === "direct" ? (
             conversation.workflow ? (
               <View>
                 {conversation.workflow.collaborationTurnId && directBot ? (
@@ -468,9 +499,15 @@ export function BotChatScreen({
                         await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
                       }}
                     />
+                    {!!boundStage?.pendingQuestions?.length && <View style={{padding:10,gap:4}}>
+                      <Text style={styles.empty}>{tr("仍有待确认事项，请在原会话继续沟通后确认。","A decision is still open. Continue the conversation and confirm it.")}</Text>
+                      {boundStage.pendingQuestions.map((q,i)=><Text key={i}>{q}</Text>)}
+                    </View>}
                     <Pressable
                       accessibilityRole="button"
-                      style={styles.loadMore}
+                      disabled={!!boundStage?.pendingQuestions?.length}
+                      accessibilityState={{disabled:!!boundStage?.pendingQuestions?.length}}
+                      style={[styles.loadMore,!!boundStage?.pendingQuestions?.length&&{opacity:0.4}]}
                       onPress={() => {
                         const workflow = conversation.workflow!;
                         if (!workflow.collaborationTurnId || uploadingMaterialRef.current || hasRunning) return;
@@ -484,7 +521,7 @@ export function BotChatScreen({
                             conversationId,
                             expectedTurnId: workflow.collaborationTurnId!,
                           })
-                            .then(() => conversationQuery.refetch())
+                            .then(() => Promise.all([conversationQuery.refetch(),workflowRun.refetch()]))
                             .catch((error) => {
                               const failure = tr("提交失败", "Submission failed");
                               if (Platform.OS === "web")
@@ -604,11 +641,10 @@ const styles = StyleSheet.create((theme) => ({
   progressRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     paddingHorizontal: 16,
     paddingVertical: 5,
   },
-  progressHint: { color: theme.textSecondary, fontSize: 11 },
   stopText: { color: theme.danger, fontSize: 12, fontWeight: "700" },
   disabled: { opacity: 0.45 },
   loadMore: { alignItems: "center", paddingVertical: 8 },

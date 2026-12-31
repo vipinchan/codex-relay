@@ -249,6 +249,8 @@ export const ListBotConversationsResponseSchema = z.object({
 });
 
 export const BotMessageRuntimeSchema = z.object({
+  timelineProjected: z.boolean().optional(),
+  timelineParentId: z.string().uuid().optional(),
   threadId: z.string().optional(),
   workspacePath: z.string().optional(),
   botName: z.string().optional(),
@@ -556,6 +558,7 @@ export const PendingInputRequestOptionSchema = z.object({
 });
 
 export const PendingInputRequestQuestionSchema = z.object({
+  context: z.string().optional(),
   header: z.string().optional(),
   id: z.string().min(1),
   mode: z.enum(["single", "multi", "text"]).optional(),
@@ -587,7 +590,7 @@ export const ChatMessageSchema = z.object({
 export const messageFileSizeLimit = 200 * 1024 * 1024;
 export const messageFileChunkSize = 512 * 1024;
 export const MessageFileRequestSchema = z.object({
-  source: z.enum(["session", "bot", "artifact"]),
+  source: z.enum(["session", "bot", "artifact", "material"]),
   conversationId: z.string().min(1).max(256),
   messageId: z.string().min(1).max(256),
   path: z.string().min(1).max(4096),
@@ -1013,7 +1016,10 @@ export const ListQueuedThreadInputsResponseSchema = z.object({
 
 export const ApprovalDecisionSchema = z.enum(["approve", "approve-for-session", "deny", "cancel"]);
 
+export const InputAnswerKindSchema = z.enum(["choice", "text", "clarification"]);
+export type InputAnswerKind = z.infer<typeof InputAnswerKindSchema>;
 export const ResolveApprovalRequestSchema = z.object({
+  answerKinds: z.array(InputAnswerKindSchema).max(3).optional(),
   decision: ApprovalDecisionSchema,
   answers: z.array(z.string()).optional(),
   answerGroups: z
@@ -2669,6 +2675,7 @@ export const WorkflowLightDraftCancelSchema = z
       "execute-script",
       "retry-task",
       "rework-task",
+      "return-collaboration",
     ]),
     expectedRevision: z.number().int().positive(),
     taskId: z.string().uuid().optional(),
@@ -2896,6 +2903,7 @@ export const WorkflowLightStageSchema = WorkflowLightStageDefinitionSchema.exten
   conversationId: z.string().uuid().nullable(),
   revisionNote: z.string().nullable().optional(),
   blockReason: z.string().nullable().optional(),
+  pendingQuestions: z.array(z.string()).optional(),
   tasks: z.array(WorkflowLightTaskRunSchema).optional(),
   attempt: WorkflowLightAttemptSchema.nullable(),
 });

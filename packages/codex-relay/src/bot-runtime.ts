@@ -93,10 +93,66 @@ export function createBotRuntime(
 ) {
   const workspaceTails = new Map<string, Promise<void>>();
   const threadBotIds = new Map<string, string>();
-  const threadContexts = new Map<
-    string,
-    { conversationId: string; botId: string; userMessageId: string }
-  >();
+  type TimelineContext = {
+    conversationId: string; botId: string; userMessageId: string; replyId: string;
+    turnId?: string; tail: Promise<void>; asked: boolean;
+    items: Map<string, {id: string; text: string; completed: boolean}>;
+    sinceQuestion: Set<string>;
+  };
+  const threadContexts = new Map<string, TimelineContext>();
+  function queueText(context: TimelineContext, itemId: string, text: string, completed: boolean) {
+    const next = context.tail.then(async () => {
+      const store = await storePromise;
+      const root = await store.getMessage(context.replyId);
+      if (root?.status !== "running") return;
+      const item = context.items.get(itemId);
+      if (item?.completed && !completed) return;
+      const content = completed ? text : (item?.text ?? "") + text;
+      if (!content) return;
+      if (item) {
+        if (item.text !== content) await store.completeMessage(item.id, content, "completed");
+        item.text = content; item.completed ||= completed;
+      } else {
+        const row = await store.appendMessage({
+          conversationId:context.conversationId, botId:context.botId, sender:"bot",
+          content, replyToMessageId:context.userMessageId,
+          runtime:{threadId:root.runtime?.threadId, timelineParentId:root.id, botName:root.runtime?.botName},
+        });
+        context.items.set(itemId,{id:row.id,text:content,completed});
+        context.sinceQuestion.add(itemId);
+      }
+    });
+    context.tail = next;
+    // Terminal/approval barriers explicitly await the same work; don't leak an unhandled rejection.
+    void next.catch(()=>undefined);
+    return next;
+  }
+  function acceptTextNotification(notification: import("./app-server.js").AppServerNotification) {
+    if (!notification.params || typeof notification.params !== "object") return;
+    const params=notification.params as Record<string,unknown>;
+    const context=threadContexts.get(String(params.threadId ?? ""));
+    if (!context || typeof params.turnId !== "string" || (context.turnId && context.turnId !== params.turnId)) return;
+    if(notification.method === "item/agentMessage/delta" && typeof params.itemId==="string" && typeof params.delta==="string"){
+      context.turnId ??= params.turnId;
+      void queueText(context,params.itemId,params.delta,false);
+    } else if (notification.method==="item/completed" && params.item && typeof params.item==="object"){
+      const item=params.item as Record<string,unknown>;
+      if(item.type==="agentMessage" && typeof item.id==="string" && typeof item.text==="string"){
+        context.turnId ??= params.turnId;
+        void queueText(context,item.id,item.text,true);
+      }
+    }
+  }
+  async function flushBeforeApproval(threadId:string,turnId?:string){
+    const context=threadContexts.get(threadId);
+    if(!context || (context.turnId && turnId && context.turnId!==turnId)) return undefined;
+    context.asked=true;
+    context.turnId ??=turnId;
+    await context.tail;
+    const text=[...context.sinceQuestion].map(id=>context.items.get(id)?.text ?? "").filter(Boolean).join("\n\n");
+    context.sinceQuestion.clear();
+    return text || undefined;
+  }
   const tasks = new Map<
     string,
     {
@@ -135,6 +191,7 @@ export function createBotRuntime(
   ];
 
   let cleanupAppServerListener: (() => void) | undefined;
+  let cleanupTextListener: (() => void) | undefined;
   let activeListeners = 0;
   type ApprovalHandler = (request: AppServerRequest) => void;
   let onApprovalCallback: ApprovalHandler | undefined;
@@ -142,6 +199,7 @@ export function createBotRuntime(
   function ensureAppServerListener() {
     activeListeners += 1;
     if (cleanupAppServerListener || !appServer?.onRequest) return;
+    cleanupTextListener = appServer.onNotification?.(acceptTextNotification);
     cleanupAppServerListener = appServer.onRequest((request: AppServerRequest) => {
       if (isClarificationRequest(request)) {
         onApprovalCallback?.(request);
@@ -213,6 +271,8 @@ export function createBotRuntime(
     if (activeListeners === 0 && cleanupAppServerListener) {
       cleanupAppServerListener();
       cleanupAppServerListener = undefined;
+      cleanupTextListener?.();
+      cleanupTextListener=undefined;
     }
   }
 
@@ -289,7 +349,7 @@ export function createBotRuntime(
       const recalled = await recall(bot.id);
       const developerInstructions =
         `You are BOT ${currentBot.name}. ${currentBot.instructions}\n\n` +
-        "When you need clarification, use relay_ask_user if available. Use single for mutually exclusive options, multi when multiple options can apply, or text for an open question. If the tool is unavailable, ask in chat. " +
+        "When you need clarification, use relay_ask_user if available. If the user asks for popup or click-to-confirm, call the actual tool one question at a time (at most 3 per request); never simulate a popup in prose or claim it opened without a real tool call. If a request fails, correct the arguments and retry, or explicitly say you are asking in chat.  Use single for mutually exclusive options, multi when multiple options can apply, or text for an open question. Before asking any decision, explain the complete criteria in a visible assistant message and include the full criteria and artifact references in the question context when supported. Answer kinds distinguish a selected choice from a typed clarification or supplement; a clarification never closes a decision, even when the text matches an option. Explain it and ask again using the same stable question id. Never interpret cancellation or a later withdrawal as approval; keep decision pending until an explicit informed choice.  If the tool is unavailable, ask in chat. " +
         "Use bot_history_search and bot_history_read to inspect original chat records when needed. " +
         "Those tools are limited to this BOT's accessible direct and group history. " +
         "The current saved memory is authoritative for preferences and decisions. " +
@@ -446,14 +506,14 @@ export function createBotRuntime(
       threadContexts.set(savedThread.threadId, {
         conversationId: conversation.id,
         botId: bot.id,
-        userMessageId: userMessage.id,
+        userMessageId: userMessage.id, replyId:reply.id, tail:Promise.resolve(), asked:false, items:new Map(), sinceQuestion:new Set(),
       });
       if ((await store.getMessage(reply.id))?.status !== "running") return;
       const unseenGroupMessages =
         conversation.kind === "group"
           ? (await store.listMessagesAfter(conversation.id, savedThread.lastSeenSeq, reply.seq - 1))
               .slice(-30)
-              .filter((message) => message.status === "completed" && message.id !== userMessage.id)
+              .filter((message) => message.status === "completed" && !message.runtime?.timelineParentId && message.id !== userMessage.id)
               .map(
                 (message) =>
                   `[${message.sender}${message.botId ? ` ${message.botId}` : ""}] ${message.content}`,
@@ -530,6 +590,8 @@ export function createBotRuntime(
               excludeSlashTmp: false,
             },
       });
+      const timeline=threadContexts.get(savedThread.threadId)!;
+      timeline.turnId=turn.id;
       await workflow?.started(savedThread.threadId, turn.id);
       const startedModel = confirmedTurnModel(turn) ?? envelopeModel;
       if (startedModel) {
@@ -557,6 +619,17 @@ export function createBotRuntime(
         current = thread.turns?.find((item) => item.id === turn.id) ?? current;
       }
       const state = turnState(current);
+      await timeline.tail;
+      if (timeline.items.size || timeline.asked) {
+        for (const item of current.items) {
+          if (item.type === "agentMessage" && "text" in item && typeof item.text === "string")
+            await queueText(timeline,item.id,item.text,true);
+        }
+        if(timeline.items.size) {
+          runtime={...runtime,timelineProjected:true};
+          await store.setMessageRuntime(reply.id,runtime);
+        }
+      }
       const finishedModel = confirmedTurnModel(current);
       if (finishedModel && finishedModel !== startedModel) {
         runtime = { ...runtime, resolvedModel: finishedModel };
@@ -650,6 +723,7 @@ export function createBotRuntime(
 
   return {
     getApprovalContext: (threadId: string) => threadContexts.get(threadId),
+    flushBeforeApproval,
     getBotState: (botId: string) => {
       const phases = [...tasks.values()]
         .filter((task) => task.botId === botId)

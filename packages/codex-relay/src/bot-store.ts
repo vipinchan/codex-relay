@@ -679,6 +679,7 @@ export async function createBotStore(path: string) {
     requestId?: string;
     replyToMessageId?: string;
     activity?: ChatMessage;
+    runtime?: BotMessageRuntime;
   }): Promise<BotMessage> {
     const id = randomUUID();
     const createdAt = new Date().toISOString();
@@ -691,8 +692,8 @@ export async function createBotStore(path: string) {
       await tx
         .prepare(`INSERT INTO bot_messages
         (id, conversation_id, seq, sender, bot_id, content, status, request_id,
-         reply_to_message_id, activity_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+         reply_to_message_id, activity_json, runtime_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           id,
           input.conversationId,
@@ -704,6 +705,7 @@ export async function createBotStore(path: string) {
           input.requestId ?? null,
           input.replyToMessageId ?? null,
           input.activity ? JSON.stringify(ChatMessageSchema.parse(input.activity)) : null,
+          input.runtime ? JSON.stringify(BotMessageRuntimeSchema.parse(input.runtime)) : null,
           createdAt,
         );
     })();
@@ -803,12 +805,12 @@ export async function createBotStore(path: string) {
     return getMessage(id);
   }
 
-  async function resolveActivity(id: string, decision: string) {
+  async function resolveActivity(id: string, decision: string, answerGroups?: string[][], answerKinds?: string[]) {
     const message = await getMessage(id);
     if (!message?.activity) return undefined;
     const activity = {
       ...message.activity,
-      details: { ...message.activity.details, approvalResolved: true, approvalDecision: decision },
+      details: { ...message.activity.details, approvalResolved: true, approvalDecision: decision, ...(answerGroups && (decision==="approve" || decision==="approve-for-session") ? { approvalAnswers: answerGroups, ...(answerKinds ? { approvalAnswerKinds: answerKinds } : {}) } : {}) },
       updatedAt: new Date().toISOString(),
     };
     await db
@@ -837,7 +839,14 @@ export async function createBotStore(path: string) {
       .all(conversationId, cursor ?? Number.MAX_SAFE_INTEGER, limit + 1);
     const more = rows.length > limit;
     const messages = rows.slice(0, limit).map((row) => parseMessage(row));
-    return { messages, nextCursor: more ? String(messages.at(-1)!.seq) : null };
+    const nextCursor=more ? String(messages.at(-1)!.seq) : null;
+    if (cursor === undefined && more) {
+      const active=await db.prepare(`SELECT ${messageColumns} FROM bot_messages
+        WHERE conversation_id=? AND status='running' AND sender='bot' AND seq<? ORDER BY seq DESC`)
+        .all(conversationId,messages.at(-1)!.seq);
+      messages.push(...active.map(parseMessage));
+    }
+    return { messages, nextCursor };
   }
 
   async function listMessagesAfter(conversationId: string, afterSeq: number, untilSeq: number) {
@@ -851,7 +860,7 @@ export async function createBotStore(path: string) {
   async function listReplies(messageId: string): Promise<BotMessage[]> {
     const rows = await db
       .prepare(`SELECT ${messageColumns} FROM bot_messages
-      WHERE reply_to_message_id = ? ORDER BY seq`)
+      WHERE reply_to_message_id = ? AND coalesce(json_extract(runtime_json,'$.timelineParentId'),'') = '' ORDER BY seq`)
       .all(messageId);
     return rows.map((row) => parseMessage(row));
   }
@@ -871,6 +880,7 @@ export async function createBotStore(path: string) {
         OR (c.kind = 'group' AND gm.bot_id IS NOT NULL
           AND (gm.left_seq IS NULL OR m.seq <= gm.left_seq)))
         AND m.rowid < ?
+        AND NOT (m.status='completed' AND coalesce(json_extract(m.runtime_json,'$.timelineProjected'),0)=1)
         ${
           useFts
             ? "AND f.content MATCH ? AND instr(lower(m.content), lower(?)) > 0"
@@ -901,7 +911,7 @@ export async function createBotStore(path: string) {
       .prepare(`SELECT ${joinedMessageColumns} FROM bot_messages m
       JOIN bot_conversations c ON c.id = m.conversation_id
       LEFT JOIN bot_group_members gm ON gm.conversation_id = c.id AND gm.bot_id = ?
-      WHERE c.id = ? AND m.seq < ? AND ((c.kind = 'direct' AND c.direct_bot_id = ?)
+      WHERE c.id = ? AND m.seq < ? AND NOT (m.status='completed' AND coalesce(json_extract(m.runtime_json,'$.timelineProjected'),0)=1) AND ((c.kind = 'direct' AND c.direct_bot_id = ?)
         OR (c.kind = 'group' AND gm.bot_id IS NOT NULL
           AND (gm.left_seq IS NULL OR m.seq <= gm.left_seq)))
       ORDER BY m.seq DESC LIMIT ?`)

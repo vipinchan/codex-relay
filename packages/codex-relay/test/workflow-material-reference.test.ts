@@ -84,8 +84,14 @@ it("binds explicitly authorized material references to the reviewed bytes and re
     let r = (await response.json()).run;
     expect(r.materialRefs).toEqual(second.materialRefs);
     expect(r.dataClassification).toBe("internal");
-    await writeFile(join(root, "source.md"), "other");
     const base = "/v1/workflow/runs/" + r.id;
+    const material = await app.request(base + "/materials/0");
+    expect(material.status).toBe(200);
+    expect((await material.json()).preview).toBe("changed");
+    expect((await app.request(base + "/materials/1")).status).toBe(404);
+    expect((await app.request(base + "/materials/-1")).status).toBe(404);
+    await writeFile(join(root, "source.md"), "other");
+    expect((await app.request(base + "/materials/0")).status).toBe(409);
     expect(
       (await post(base + "/actions", { expectedRevision: r.revision, action: "start" })).status,
     ).toBe(409);

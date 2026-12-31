@@ -28,6 +28,7 @@ export function MessageList<Row>({
   controller,
   renderItem,
   getItemType,
+  extraData,
   contentContainerStyle,
   bottomAccessoryHeight = 0,
   keyboardLayoutFrozen = false,
@@ -37,6 +38,8 @@ export function MessageList<Row>({
   controller: MessageListController<Row>;
   renderItem: (info: LegendListRenderItemProps<Row>) => ReactElement | null;
   getItemType?: (item: Row, index: number) => string;
+  /** Row presentation state that does not change the underlying message data. */
+  extraData?: unknown;
   contentContainerStyle?: StyleProp<ViewStyle>;
   bottomAccessoryHeight?: number;
   keyboardLayoutFrozen?: boolean;
@@ -61,6 +64,7 @@ export function MessageList<Row>({
         data={controller.rows}
         keyExtractor={controller.keyExtractor}
         renderItem={renderItem}
+        extraData={extraData}
         getItemType={getItemType}
         estimatedItemSize={48}
         initialScrollAtEnd={controller.initialScrollAtEnd}

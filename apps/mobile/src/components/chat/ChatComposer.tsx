@@ -1,3 +1,4 @@
+import type { InputAnswerKind } from "codex-relay/api-schema";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { useSelector } from "@legendapp/state/react";
@@ -300,7 +301,7 @@ export const ChatComposer = memo(function ChatComposer({
   onIgnoreInputRequest?: (request: PendingInputRequest) => Promise<boolean>;
   onKeyboardLayoutFrozenChange?: (frozen: boolean) => void;
   onRefreshUsageStatus?: () => Promise<void> | void;
-  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][]) => Promise<boolean>;
+  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][], kinds?: InputAnswerKind[]) => Promise<boolean>;
   onQueuedPromptPanelHeightChange?: (height: number) => void;
   onRemoveQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onRestoreQueuedPrompt?: (item: QueuedComposerPrompt) => void;
@@ -933,8 +934,8 @@ export const ChatComposer = memo(function ChatComposer({
           autoOpen
           key={pendingInputRequest.id}
           questions={pendingInputRequest.questions}
-          onSubmit={(answers) =>
-            onSubmitInputRequest?.(pendingInputRequest, answers) ?? Promise.resolve(false)
+          onSubmit={(answers,kinds) =>
+            onSubmitInputRequest?.(pendingInputRequest, answers,kinds) ?? Promise.resolve(false)
           }
           onSkip={() => onIgnoreInputRequest?.(pendingInputRequest) ?? Promise.resolve(false)}
         />

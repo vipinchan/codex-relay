@@ -21,7 +21,7 @@ export function WorkflowPaneScreen({ route }: { route: DesktopPaneRoute }) {
     case "/workflow-group/template": screen = <WorkflowGroupTemplateEditor id={p.id}/>; break;
     case "/bot-chat/[conversationId]": screen = <BotChatScreen embedded conversationId={p.conversationId} messageId={p.messageId} memberBotId={p.memberBotId} memberThreadId={p.memberThreadId} fromGroup={p.fromGroup === "1"} fromWorkflowRunId={p.fromWorkflowRunId} initialPreview={p.openPreview === "1"}/>; break;
     case "/bot-preview/[conversationId]": screen = <BotPreviewScreen conversationId={p.conversationId} filePath={p.filePath} memberBotId={p.memberBotId} memberThreadId={p.memberThreadId}/>; break;
-    case "/workflow-artifact": screen = <WorkflowArtifactScreen attemptId={p.attemptId ?? ""} index={Number(p.index ?? -1)} stage={p.stage} version={p.version} status={p.status}/>; break;
+    case "/workflow-artifact": screen = <WorkflowArtifactScreen attemptId={p.attemptId ?? ""} materialRunId={p.materialRunId} index={Number(p.index ?? -1)} stage={p.stage} version={p.version} status={p.status}/>; break;
     default: return null;
   }
   return <DesktopDetailInsetProvider>{screen}</DesktopDetailInsetProvider>;

@@ -21,6 +21,14 @@ describe("Relay clarification tool", () => {
     });
   });
 
+  it("keeps a typed follow-up distinct from an option click even if it matches the option label", () => {
+    const question = [{id:"gate",question:"Approve the criteria?",mode:"single" as const,context:"Criteria: compare each image against the five approved pages.",options:[{label:"Yes"},{label:"No"}]}];
+    expect(clarificationQuestions({questions:question})).toEqual(question);
+    expect(JSON.parse(clarificationResponse(question,[["Yes"]],["clarification"]).contentItems[0].text)).toMatchObject({answers:{gate:["Yes"]},answerKinds:{gate:"clarification"}});
+    expect(JSON.parse(clarificationResponse(question,[["Yes"]],["choice"]).contentItems[0].text)).toMatchObject({answerKinds:{gate:"choice"}});
+    expect(()=>clarificationResponse(question,[["What criteria?"]],["choice"])).toThrow();
+  });
+
   it("rejects invalid options and duplicate question IDs", () => {
     expect(clarificationQuestions({ questions: [questions[0], questions[0]] })).toBeUndefined();
     expect(() => clarificationResponse(questions, [["Costs", "Unknown"], [""]])).toThrow(

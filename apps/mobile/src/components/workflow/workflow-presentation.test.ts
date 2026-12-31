@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artifactViewKind, formatWorkflowEvent, formatArtifactSize } from "./workflow-presentation";
+import { artifactViewKind, formatWorkflowEvent, formatArtifactSize, workflowStageNextAction } from "./workflow-presentation";
 describe("workflow presentation", () => {
   const base = {
     id: 1,
@@ -46,6 +46,12 @@ describe("workflow presentation", () => {
       formatWorkflowEvent({ ...base, type: "unexpected_internal_event", detail: null }, {}, false)
         .title,
     ).toBe("Workflow activity");
+  });
+  it("distinguishes automatic execution, user review and collaboration", () => {
+    expect(workflowStageNextAction("waiting_review")[0]).toContain("审核");
+    expect(workflowStageNextAction("waiting_collaboration")[0]).toContain("会话");
+    expect(workflowStageNextAction("running")[0]).toContain("等待");
+    expect(workflowStageNextAction("accepted")[0]).toContain("已验收");
   });
   it("chooses safe preview formats and accurately displays small file sizes", () => {
     expect(artifactViewKind("report.MD")).toBe("markdown");

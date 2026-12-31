@@ -1,3 +1,4 @@
+import type { InputAnswerKind } from "codex-relay/api-schema";
 import type {
   ChatMessage,
   AgentSkill,
@@ -112,7 +113,7 @@ export function ChatShell({
   onRetryMessages?: () => void;
   onOpenMarkdownAttachment?: (target: WorkspaceMarkdownPreviewTarget) => void;
   onRefreshUsageStatus?: () => Promise<void> | void;
-  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][]) => Promise<boolean>;
+  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][], kinds?: InputAnswerKind[]) => Promise<boolean>;
   onRemoveQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onRestoreQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onSend: () => void;

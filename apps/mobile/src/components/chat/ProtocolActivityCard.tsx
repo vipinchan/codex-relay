@@ -1,3 +1,4 @@
+import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import type { ChatMessage, ThreadMessageDetailField } from "codex-relay/api-schema";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,8 @@ import {
 import { hapticSelection, hapticSuccess, hapticWarning } from "@/lib/haptics";
 import { markMessageApprovalResolvedState } from "@/lib/server-state";
 import { InputRequestSheet } from "./InputRequestSheet";
-import { inputRequestQuestions } from "./input-request-answers";
+import type { InputAnswerKind } from "codex-relay/api-schema";
+import { inputRequestQuestions, inputRequestResolutionLabel } from "./input-request-answers";
 
 const INLINE_PATCH_LINE_LIMIT = 48;
 
@@ -44,6 +46,9 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
   const approvalKind = stringDetail(message, "approvalKind");
   const resolvedDecision = stringDetail(message, "approvalDecision");
   const displayedResolution = resolution ?? resolvedDecision;
+  const recordedAnswers=message.details?.approvalAnswers;
+  const answerSummary=Array.isArray(recordedAnswers)?recordedAnswers.flatMap(group=>Array.isArray(group)?group.filter((value):value is string=>typeof value==="string"):[]).join(" / "):"";
+
   const isApprovalResolved =
     booleanDetail(message, "approvalResolved") || Boolean(displayedResolution);
   const isPreviewMode = booleanDetail(message, "previewMode");
@@ -58,6 +63,7 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
   async function submitDecision(
     decision: "approve" | "approve-for-session" | "deny" | "cancel",
     answerGroups?: string[][],
+    answerKinds?: InputAnswerKind[],
   ) {
     if (!approvalId || isResolving) {
       return false;
@@ -69,7 +75,7 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
       if (!isPreviewMode) {
         await resolveApproval(approvalId, {
           decision,
-          ...(questions.some((question) => question.mode) ? { answerGroups } : {}),
+          ...(questions.some((question) => question.mode) ? { answerGroups, answerKinds } : {}),
           answers: answerGroups
             ? answerGroups.map((group) => group[0] ?? "")
             : answer.trim()
@@ -262,7 +268,7 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
               numberOfLines={1}
               style={[styles.detail, needsUserAction && styles.actionDetail]}
             >
-              {displayedResolution ? `Responded: ${displayedResolution}` : model.detail}
+              {displayedResolution ? (approvalKind==="structuredUserInput" ? inputRequestResolutionLabel(message.details?.approvalAnswerKinds,answerSummary,displayedResolution,isChineseAppLocale) : (isChineseAppLocale ? ({"approve":"已确认","approve-for-session":"已确认","cancel":"已跳过","deny":"已拒绝"} as Record<string,string>)[displayedResolution]||displayedResolution : displayedResolution)) : model.detail}
             </ThemedText>
           ) : null}
           {!needsUserAction && !displayedResolution ? (
@@ -274,7 +280,7 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
           <InputRequestSheet
             key={approvalId}
             questions={questions}
-            onSubmit={(answers) => submitDecision("approve", answers)}
+            onSubmit={(answers,kinds) => submitDecision("approve", answers,kinds)}
             onSkip={() => submitDecision("cancel")}
           />
         ) : canResolve ? (
@@ -670,7 +676,7 @@ function activityModel(message: ChatMessage, theme: ThemeColors): ActivityModel 
     case "structuredUserInput":
       return {
         color: theme.activityInfo,
-        label: "Input requested",
+        label: isChineseAppLocale ? "待确认事项" : "Input requested",
         detail: structuredInputDetail(message),
       };
     case "approvalRequest":
@@ -1441,7 +1447,7 @@ function approvalLabel(message: ChatMessage) {
     case "permissions":
       return "Approve permissions";
     case "structuredUserInput":
-      return "Input requested";
+      return isChineseAppLocale ? "待确认事项" : "Input requested";
     case "mcpElicitation":
       return "Approve input";
     default:

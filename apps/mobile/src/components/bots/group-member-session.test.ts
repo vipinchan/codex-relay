@@ -23,6 +23,8 @@ it("projects only replies on the exact native member thread and their original u
     message({ id: "old", replyToMessageId: "u1", runtime: { threadId: "old" } }),
     message({ id: "u2", sender: "user", botId: null }),
     message({ id: "new", replyToMessageId: "u2", runtime: { threadId: "new" } }),
+    message({id:"input",sender:"status",replyToMessageId:"u2",activity:{id:"q",threadId:"new",kind:"structuredUserInput",role:"status",content:"",createdAt:base.createdAt}}),
+    message({id:"old-input",sender:"status",replyToMessageId:"u2",activity:{id:"oldq",threadId:"old",kind:"structuredUserInput",role:"status",content:"",createdAt:base.createdAt}}),
     message({
       id: "other",
       replyToMessageId: "u2",
@@ -30,7 +32,7 @@ it("projects only replies on the exact native member thread and their original u
       runtime: { threadId: "other" },
     }),
   ];
-  expect(groupMemberMessages(all, "b", "new").map((x) => x.id)).toEqual(["u2", "new"]);
+  expect(groupMemberMessages(all, "b", "new").map((x) => x.id)).toEqual(["u2", "new","input"]);
 });
 
 it("returns to the existing group if opened from its member list; otherwise replaces the member route", () => {

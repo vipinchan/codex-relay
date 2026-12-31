@@ -619,6 +619,10 @@ export function createApp(options: AppOptions = {}) {
       }
       void (async () => {
         try {
+          const visibleContext = await botRuntime.flushBeforeApproval(approval.threadId, approval.turnId);
+          const questions = approval.questions?.map(question => ({...question,
+            ...(question.context || !visibleContext ? {} : {context:visibleContext}),
+          }));
           const activity = ChatMessageSchema.parse({
             id: randomUUID(),
             threadId: approval.threadId,
@@ -626,7 +630,7 @@ export function createApp(options: AppOptions = {}) {
             kind:
               approval.kind === "structuredUserInput" ? "structuredUserInput" : "approvalRequest",
             content: approval.content,
-            details: approval.details,
+            details: {...approval.details,...(questions ? {questions} : {})},
             createdAt: new Date().toISOString(),
             state: "completed",
             turnId: approval.turnId,
@@ -650,7 +654,7 @@ export function createApp(options: AppOptions = {}) {
             threadId: approval.threadId,
             turnId: approval.turnId,
             isBlocking: approval.isBlocking,
-            questions: approval.questions,
+            questions,
           });
         } catch (error) {
           await appServer!.rejectRequest(request.id, -32603, errorMessage(error));
@@ -2210,7 +2214,8 @@ export function createApp(options: AppOptions = {}) {
           throw new WorkflowLightConflict("Select the specific task to retry.");
         const next = await store.workflow.retryFanoutTask(id, parsed.data.taskId, revision);
         if (next) await dispatchWorkflowAttempt(next);
-      } else if (action === "pause") await store.workflow.pauseRun(id, revision);
+      } else if (action === "return-collaboration") await store.workflow.returnToCollaboration(id, revision);
+      else if (action === "pause") await store.workflow.pauseRun(id, revision);
       else if (action === "reconcile") {
         if (!appServer) throw new WorkflowLightConflict("Codex App Server is unavailable.");
         const receipt = await store.workflow.reconciliationReceipt(
@@ -2320,7 +2325,7 @@ export function createApp(options: AppOptions = {}) {
       );
     }
   });
-  app.get("/v1/workflow/attempts/:id/artifacts/:index", async (c) => {
+  app.on("GET", ["/v1/workflow/attempts/:id/artifacts/:index", "/v1/workflow/runs/:id/materials/:index"], async (c) => {
     try {
       const index = Number(c.req.param("index"));
       if (!Number.isInteger(index) || index < 0)
@@ -2331,7 +2336,10 @@ export function createApp(options: AppOptions = {}) {
           apiError("not_found", "Artifact not found."),
           404,
         );
-      const artifact = await (await botStore).workflow.getArtifact(c.req.param("id"), index);
+      const workflow = (await botStore).workflow;
+      const artifact = c.req.path.includes("/materials/")
+        ? await workflow.getMaterial(c.req.param("id") ?? "", index)
+        : await workflow.getArtifact(c.req.param("id") ?? "", index);
       if (!artifact)
         return secureJson(
           c,
@@ -4289,11 +4297,14 @@ export function createApp(options: AppOptions = {}) {
     try {
       let file: Pick<DeliveredFileInput, "workspace" | "staging" | "path">;
       let metadata: DeliveredFileMetadata;
-      if (source === "artifact") {
+      if (source === "artifact" || source === "material") {
         const index = Number(messageId);
         if (!Number.isInteger(index) || index < 0)
           return reply(apiError("file_unavailable", "Artifact not found."), 404);
-        const artifact = await (await botStore).workflow.getArtifact(conversationId, index);
+        const workflow = (await botStore).workflow;
+        const artifact = source === "material"
+          ? await workflow.getMaterial(conversationId, index)
+          : await workflow.getArtifact(conversationId, index);
         if (!artifact || artifact.path !== path)
           return reply(apiError("file_unavailable", "Artifact not found."), 404);
         file = { workspace: dirname(artifact.snapshotPath), path: basename(artifact.snapshotPath) };
@@ -5851,6 +5862,7 @@ export function createApp(options: AppOptions = {}) {
         clarificationResponse(
           pending.questions ?? [],
           parsed.data.answerGroups ?? (parsed.data.answers ?? []).map((answer) => [answer]),
+          parsed.data.answerKinds,
         );
       } catch (error) {
         return secureJson(
@@ -5868,12 +5880,13 @@ export function createApp(options: AppOptions = {}) {
       parsed.data.decision,
       parsed.data.answers ?? [],
       parsed.data.answerGroups,
+      parsed.data.answerKinds,
     )
       .then(async () => {
         if (pending.botActivityMessageId) {
           await (
             await botStore
-          ).resolveActivity(pending.botActivityMessageId, parsed.data.decision);
+          ).resolveActivity(pending.botActivityMessageId, parsed.data.decision, parsed.data.answerGroups ?? parsed.data.answers?.map(answer=>[answer]), parsed.data.answerKinds);
         }
         if (pending.messageId) {
           markApprovalMessageResolved(
@@ -12160,6 +12173,7 @@ async function resolveAppServerRequest(
   decision: "approve" | "approve-for-session" | "deny" | "cancel",
   answers: string[],
   answerGroups?: string[][],
+  answerKinds?: import("./api-schema.js").InputAnswerKind[],
 ) {
   switch (pending.kind) {
     case "commandExecution":
@@ -12194,6 +12208,7 @@ async function resolveAppServerRequest(
             decision === "approve" || decision === "approve-for-session"
               ? (answerGroups ?? answers.map((answer) => [answer]))
               : undefined,
+            decision === "approve" || decision === "approve-for-session" ? answerKinds : undefined,
           ),
         );
         return;

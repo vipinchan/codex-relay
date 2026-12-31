@@ -40,5 +40,6 @@ it("only presents the supplemental composer for a server-confirmed active native
   ).toContain('data-shared-composer="true"');
   expect(renderToStaticMarkup(<WorkflowSupplementComposer {...props} turnId="native-turn" />)).toContain('data-attachments="false"');
   expect(renderToStaticMarkup(<WorkflowSupplementComposer {...props} turnId="native-turn" />)).toContain("Locked controls");
+  expect(renderToStaticMarkup(<WorkflowSupplementComposer {...props} turnId="native-turn" />)).not.toContain("Supplement · current execution only");
   expect(send).not.toHaveBeenCalled();
 });

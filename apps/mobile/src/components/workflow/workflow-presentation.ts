@@ -16,6 +16,7 @@ const events: Record<string, Label> = {
   supplement_accepted: ["已接收追加指令", "Follow-up accepted", "active"],
   supplement_unknown: ["追加指令待确认", "Follow-up unconfirmed", "danger"],
   collaboration_material: ["补充阶段资料", "Stage material added", "neutral"],
+  collaboration_requested: ["进入人机协作", "Human collaboration requested", "active"],
   collaboration_rework: ["协作阶段返工", "Collaborative revision", "active"],
 };
 const states: Record<string, Label> = {
@@ -117,4 +118,23 @@ export function formatArtifactSize(size: number) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${Number((size / 1024).toFixed(1))} KB`;
   return `${Number((size / (1024 * 1024)).toFixed(1))} MB`;
+}
+
+// Workflow state is authoritative. A completed turn is not a passed gate.
+export function workflowStageNextAction(state: string): [string, string] {
+  const actions: Record<string, [string, string]> = {
+    waiting_review: ["请审核本阶段产物；需要补充内容可返回协作，不合格则驳回返工。", "Review the deliverables; approve only when issues are resolved, or request revision."],
+    waiting_collaboration: ["进入节点会话沟通需求；完成后由你提交验收。", "Discuss requirements in the stage session, then submit for review."],
+    running: ["BOT 正在执行，等待产物或打开会话查看进度。", "The BOT is running. Wait for deliverables or open the session for progress."],
+    reviewing: ["等待评审 BOT 完成审核。", "Wait for the reviewing BOT."],
+    waiting_manual: ["提交本阶段人工产物，再进行验收。", "Submit the manual deliverable for review."],
+    waiting_script: ["检查脚本与权限，再批准执行。", "Review the script and permissions before approving execution."],
+    accepted: ["本阶段已验收；如需修改，可修订并查看受影响的下游节点。", "Stage accepted. Revise it if necessary and review downstream impact."],
+    rejected: ["根据驳回意见返工。", "Revise according to the rejection reason."],
+    failed: ["查看失败原因，再决定是否重试。", "Inspect the failure before retrying."],
+    blocked: ["核对原执行结果，禁止盲目重复提交。", "Reconcile the original execution before retrying."],
+    pending: ["等待前序阶段通过，尚无产物。", "Wait for previous stages to pass; no deliverables yet."],
+    cancelled: ["本阶段已取消。", "Stage cancelled."],
+  };
+  return actions[state] ?? ["等待工作流状态更新。", "Wait for the workflow to update."];
 }

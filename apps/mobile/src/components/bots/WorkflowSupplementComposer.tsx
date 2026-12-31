@@ -64,7 +64,7 @@ export function WorkflowSupplementComposer({
       if (result.status === "accepted") {
         setPending(undefined);
         if (getComposerDraft(composerId).trim() === instruction.text) setComposerDraft("",composerId);
-        setNotice(tr("已追加至当前执行。", "Added to the current execution."));
+        setNotice("");
       } else {
         setNotice(
           tr(
@@ -87,9 +87,6 @@ export function WorkflowSupplementComposer({
   if (!turnId && !pending) return null;
   return (
     <View style={styles.panel}>
-      <Text style={styles.label}>
-        {tr("追加指令 · 仅当前执行", "Supplement · current execution only")}
-      </Text>
       <ChatComposer
         composerThreadId={composerId}
         collaborationMode="default"
@@ -118,7 +115,6 @@ export function WorkflowSupplementComposer({
 }
 const styles = StyleSheet.create((theme) => ({
   panel: { gap: 3 },
-  label: { color: theme.textSecondary, fontSize: 11, paddingHorizontal: 18, paddingTop: 5 },
   action: { alignSelf: "flex-end", padding: 8 },
   button: { color: theme.accent, fontWeight: "600", fontSize: 14 },
   notice: { color: theme.textSecondary, fontSize: 12 },

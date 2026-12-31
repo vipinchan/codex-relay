@@ -10,13 +10,14 @@ import { Icon } from "@/components/ui/icon";
 import { Fonts } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
-import { getCodexRelayCacheIdentity, getWorkflowArtifactPreview } from "@/lib/codex-relay-api";
+import { getCodexRelayCacheIdentity, getWorkflowArtifactPreview, getWorkflowMaterialPreview } from "@/lib/codex-relay-api";
 import { useState } from "react";
 import { artifactViewKind, formatArtifactSize } from "./workflow-presentation";
 import { WorkflowArtifactBinary } from "./WorkflowArtifactBinary";
 
 export function WorkflowArtifactScreen({
   attemptId,
+  materialRunId,
   index,
   stage,
   version,
@@ -24,6 +25,7 @@ export function WorkflowArtifactScreen({
   embedded = false,
 }: {
   attemptId: string;
+  materialRunId?: string;
   index: number;
   stage?: string;
   version?: string;
@@ -31,11 +33,11 @@ export function WorkflowArtifactScreen({
   embedded?: boolean;
 }) {
   const theme = useTheme();
-  const ops = useComputerOperations({ getWorkflowArtifactPreview });
+  const ops = useComputerOperations({ getWorkflowArtifactPreview, getWorkflowMaterialPreview });
   const q = useQuery({
-    queryKey: ["workflow-artifact", getCodexRelayCacheIdentity(), attemptId, index],
-    queryFn: () => ops.getWorkflowArtifactPreview(attemptId, index),
-    enabled: !!attemptId && Number.isInteger(index) && index >= 0,
+    queryKey: ["workflow-artifact", getCodexRelayCacheIdentity(), materialRunId ? "material" : "artifact", materialRunId ?? attemptId, index],
+    queryFn: () => materialRunId ? ops.getWorkflowMaterialPreview(materialRunId, index) : ops.getWorkflowArtifactPreview(attemptId, index),
+    enabled: !!(materialRunId ?? attemptId) && Number.isInteger(index) && index >= 0,
   });
   const [showTechnical, setShowTechnical] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -44,8 +46,8 @@ export function WorkflowArtifactScreen({
   const kind = artifact ? artifactViewKind(artifact.path) : "unsupported";
   const request: MessageFileRequest | undefined = artifact
     ? {
-        source: "artifact",
-        conversationId: attemptId,
+        source: materialRunId ? "material" : "artifact",
+        conversationId: materialRunId ?? attemptId,
         messageId: String(index),
         path: artifact.path,
       }
@@ -123,7 +125,7 @@ export function WorkflowArtifactScreen({
                   version,
                   status,
                   formatArtifactSize(artifact.size),
-                  botText("只读快照", "Read-only snapshot"),
+                  materialRunId ? botText("已绑定输入 · 只读", "Registered input · read-only") : botText("只读快照", "Read-only snapshot"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

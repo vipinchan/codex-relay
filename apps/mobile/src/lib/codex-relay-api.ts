@@ -912,6 +912,13 @@ export async function getWorkflowArtifactPreview(attemptId: string, index: numbe
     WorkflowArtifactPreviewSchema.parse,
   );
 }
+export async function getWorkflowMaterialPreview(runId: string, index: number) {
+  return request(
+    workflowPath + "/runs/" + encodeURIComponent(runId) + "/materials/" + index,
+    undefined,
+    WorkflowArtifactPreviewSchema.parse,
+  );
+}
 export async function listWorkflowAttempts(stageId: string) {
   return (
     await request(
@@ -1023,7 +1030,8 @@ export async function controlWorkflowRun(
     | "reconcile"
     | "execute-script"
     | "retry-task"
-    | "rework-task",
+    | "rework-task"
+    | "return-collaboration",
   expectedRevision: number,
   taskId?: string,
 ) {
