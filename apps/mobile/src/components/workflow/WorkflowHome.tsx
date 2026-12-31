@@ -2,7 +2,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { router as nativeRouter, type Href } from "expo-router";
 import { DesktopPaneRouterProvider, resolveDesktopPaneRoute, type DesktopPaneRoute } from "@/components/chat/desktop-pane-router";
-import { WorkflowPaneScreen } from "./WorkflowPaneScreen";
+import { WorkflowPaneStack } from "./WorkflowPaneStack";
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
@@ -736,7 +736,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
         </View>
       )}>
       <DesktopPaneRouterProvider value={router}>
-        {pane.length > 0 ? <WorkflowPaneScreen key={JSON.stringify(pane.at(-1))} route={pane.at(-1)!} /> : (!externalDismissed && detailContent ? detailContent : page)}
+        <WorkflowPaneStack pane={pane} rootDetail={!externalDismissed ? detailContent : undefined} home={page}/>
       </DesktopPaneRouterProvider>
     </DesktopWorkspaceShell>
   );

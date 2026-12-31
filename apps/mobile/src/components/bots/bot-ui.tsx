@@ -55,12 +55,14 @@ export function BotPage({
   action,
   backLabel,
   onBack,
+  onTitlePress,
 }: {
   children: ReactNode;
   title: string;
   action?: ReactNode;
   backLabel?: string;
   onBack?: () => void;
+  onTitlePress?: () => void;
 }) {
   const router = useDesktopPaneRouter();
   const theme = useTheme();
@@ -83,9 +85,39 @@ export function BotPage({
             <Icon name="back" size={24} tintColor={theme.powerBlue} />
           )}
         </Pressable>
-        <Text numberOfLines={1} style={[styles.headerTitle, { color: theme.text }]}>
-          {title}
-        </Text>
+        {onTitlePress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={title + " · " + botText("实例详情", "Instance details")}
+            onPress={onTitlePress}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 5,
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                flexShrink: 1,
+                textAlign: "center",
+                fontFamily: Fonts.sansSemiBold,
+                fontSize: 17,
+                color: theme.text,
+              }}
+            >
+              {title}
+            </Text>
+            <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
+          </Pressable>
+        ) : (
+          <Text numberOfLines={1} style={[styles.headerTitle, { color: theme.text }]}>
+            {title}
+          </Text>
+        )}
         <View style={styles.action}>{action}</View>
       </View>
       {children}
