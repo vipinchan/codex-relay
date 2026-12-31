@@ -16,7 +16,7 @@ import {
 } from "codex-relay/api-schema";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { ActivityIndicator, ScrollView, TextInput, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { BotPage, BotRow, botError, botText } from "@/components/bots/bot-ui";
@@ -43,6 +43,7 @@ export function WorkflowRunCreator({
   templateVersion?: number;
   sourceRunId?: string;
 }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity();
   const qc = useQueryClient();
   const theme = useTheme();

@@ -8,6 +8,11 @@ export type DesktopSessionPanel =
   | { kind: "session"; item: SessionListItem };
 
 type DesktopNavigation = {
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  toggleSidebar: () => void;
+  beginSidebarResize: () => void;
+  resizeSidebar: (translation: number) => void;
   enabled: boolean;
   activeTab: DesktopTab;
   onSelectTab: (tab: DesktopTab) => void;

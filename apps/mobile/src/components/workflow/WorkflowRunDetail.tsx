@@ -14,7 +14,8 @@ import {
 import { Alert } from "@/lib/platform-alert";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, type Href } from "expo-router";
+import { type Href } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import {
   ActivityIndicator,
   Pressable,
@@ -88,6 +89,7 @@ export function WorkflowRunDetail({
   focusedAttemptId?: string;
   focusedReview?: boolean;
 }) {
+  const router = useDesktopPaneRouter();
   const scroll = useRef<ScrollView>(null);
   const layout = useRef<{ stage?: number; group?: number; task?: number; done?: boolean }>({});
   const scrollToFocus = () => {
@@ -1644,6 +1646,7 @@ function DesktopStageArtifacts({
   focusedAttemptId?: string;
   focusedTaskId?: string;
 }) {
+  const router = useDesktopPaneRouter();
   const theme = useTheme();
   const server = getCodexRelayCacheIdentity();
   const ops = useComputerOperations({ listWorkflowAttempts });
@@ -1791,7 +1794,7 @@ function DesktopStageArtifacts({
                   accessibilityRole="button"
                   accessibilityLabel={botText("展开独立预览", "Open full preview")}
                   onPress={() =>
-                    openWorkflowArtifact(candidate.id, selectedFileIndex, stage.name, candidate)
+                    openWorkflowArtifact(router, candidate.id, selectedFileIndex, stage.name, candidate)
                   }
                 >
                   <Icon name="externalLink" size={18} tintColor={theme.accent} />
@@ -1919,6 +1922,7 @@ function artifactStatus(a: Pick<ArtifactAttempt, "supersededAt" | "decision" | "
 }
 
 function openWorkflowArtifact(
+  router: ReturnType<typeof useDesktopPaneRouter>,
   attemptId: string,
   index: number,
   stage?: string,
@@ -1953,6 +1957,7 @@ function ArtifactPreview({
   onOpen?: () => void;
   selected?: boolean;
 }) {
+  const router = useDesktopPaneRouter();
   const theme = useTheme();
   const kind = artifactViewKind(path),
     name = label ?? path.split("/").at(-1) ?? path;
@@ -1966,7 +1971,7 @@ function ArtifactPreview({
   ]
     .filter(Boolean)
     .join(" · ");
-  const open = onOpen ?? (() => openWorkflowArtifact(attemptId, index, stage, attempt));
+  const open = onOpen ?? (() => openWorkflowArtifact(router, attemptId, index, stage, attempt));
   return (
     <Pressable
       accessibilityRole="button"
@@ -2180,6 +2185,7 @@ function StageHistory({
   focusedAttemptId?: string;
   currentAttemptId?: string;
 }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity();
   const ops = useComputerOperations({ listWorkflowAttempts });
   const [open, setOpen] = useState(!!focusedAttemptId);

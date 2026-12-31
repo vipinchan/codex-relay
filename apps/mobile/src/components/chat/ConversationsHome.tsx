@@ -74,6 +74,7 @@ type ThreadGlyph = "agentAtom" | "branch" | "file" | "folder" | "terminal" | "bo
 
 export type ConversationsHomeProps = {
   variant?: "screen" | "sidebar";
+  insideDesktopShell?: boolean;
   selectedThreadId?: string;
   onSelectThread?: (thread: ThreadSummary) => void;
   onSelectSession?: (thread: SessionListItem) => void;
@@ -82,6 +83,7 @@ export type ConversationsHomeProps = {
 
 export function ConversationsHome({
   variant = "screen",
+  insideDesktopShell = false,
   selectedThreadId,
   onSelectThread,
   onSelectSession,
@@ -401,11 +403,11 @@ export function ConversationsHome({
           style: [
             styles.screen,
             styles.sidebarContainer,
-            { backgroundColor: theme.background, paddingTop: titlebarInset(insets.top) },
+            { backgroundColor: insideDesktopShell ? theme.backgroundAlt : theme.background, paddingTop: insideDesktopShell ? 0 : titlebarInset(insets.top) },
           ],
         }
       : {
-          edges: ["top", "left", "right"] as const,
+          edges: insideDesktopShell ? [] : ["top", "left", "right"] as const,
           style: [styles.screen, { backgroundColor: theme.background }],
         };
 
@@ -684,6 +686,7 @@ function ThreadRow({
   pinned: boolean;
   selected?: boolean;
   variant?: "screen" | "sidebar";
+  insideDesktopShell?: boolean;
   zh: boolean;
   onPress: () => void;
   onLongPress?: () => void;

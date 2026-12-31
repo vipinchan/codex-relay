@@ -1,3 +1,4 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
@@ -20,6 +21,7 @@ export default function WorkflowReviewRoute() {
   });
   const items = workflowReviewInbox(query.data ?? [], typeof runId === "string" ? runId : undefined);
   return (
+    <DesktopDetailFrame owner="workflow">
     <BotPage title={botText("待验收", "Pending reviews")} onBack={() => router.replace("/workflow")}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Text style={{ color: theme.textSecondary }}>
@@ -39,5 +41,6 @@ export default function WorkflowReviewRoute() {
         ))}
       </ScrollView>
     </BotPage>
+    </DesktopDetailFrame>
   );
 }

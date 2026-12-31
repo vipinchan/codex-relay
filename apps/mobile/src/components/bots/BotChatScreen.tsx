@@ -2,7 +2,8 @@ import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BotMessage } from "codex-relay/api-schema";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -81,6 +82,7 @@ export function BotChatScreen({
   initialPreview?: boolean;
   onBack?: () => void;
 }) {
+  const router = useDesktopPaneRouter();
   const {
     getBotConversation,
     getWorkflowRun,

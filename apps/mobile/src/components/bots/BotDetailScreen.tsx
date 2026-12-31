@@ -32,7 +32,7 @@ const runtimeLabel = (mode: Bot["runtimeMode"]) =>
     "full-access": botText("完整访问", "Full access"),
   })[mode];
 
-export function BotDetailScreen({ botId }: { botId: string }) {
+export function BotDetailScreen({ botId, onBack }: { botId: string; onBack?: () => void }) {
   const { archiveBot, restoreBot, listBots, listBotConversations } = useComputerOperations({
     archiveBot: rawArchiveBot,
     restoreBot: rawRestoreBot,
@@ -94,6 +94,7 @@ export function BotDetailScreen({ botId }: { botId: string }) {
   return (
     <BotPage
       title={botText("BOT 详情", "BOT profile")}
+      onBack={onBack}
       action={
         bot && !bot.archivedAt ? (
           <Pressable

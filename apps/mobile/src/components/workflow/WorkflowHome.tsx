@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router as nativeRouter, type Href } from "expo-router";
+import { DesktopPaneRouterProvider, resolveDesktopPaneRoute, type DesktopPaneRoute } from "@/components/chat/desktop-pane-router";
+import { WorkflowPaneScreen } from "./WorkflowPaneScreen";
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
-import { DesktopNavigationRail } from "@/components/chat/DesktopNavigationRail";
+import { DesktopWorkspaceShell } from "@/components/chat/DesktopWorkspaceShell";
 import { DesktopWorkflowTable } from "./DesktopWorkflowTable";
 import { WorkflowSectionHeading } from "./WorkflowSectionHeading";
 import { Icon } from "@/components/ui/icon";
@@ -49,10 +51,30 @@ export function workflowStateLabel(state: string) {
   const label = labels[state];
   return label ? botText(...label) : state;
 }
-export function WorkflowHome() {
+export function WorkflowHome({ detailContent, initialMode, initialAttention }: { detailContent?: ReactNode; initialMode?: "runs" | "templates"; initialAttention?: boolean } = {}) {
   const theme = useTheme();
   const desktop = useDesktopNavigation();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarCollapsed = desktop?.sidebarCollapsed ?? false;
+  const [category, setCategory] = useState<"all" | "pipeline" | "group">(() => "all");
+  const [pane, setPane] = useState<DesktopPaneRoute[]>(() => []);
+  const [externalDismissed, setExternalDismissed] = useState(false);
+  const clearPane = () => { setPane([]); setExternalDismissed(true); };
+  const goPane = (href: Href, replace = false) => {
+    const entry = desktop ? resolveDesktopPaneRoute(href) : undefined;
+    if (!entry) { (replace ? nativeRouter.replace : nativeRouter.push)(href); return; }
+    setPane(current => [...(replace ? current.slice(0, -1) : current), entry]);
+  };
+  const router: typeof nativeRouter = desktop ? {
+    ...nativeRouter,
+    push: href => goPane(href),
+    replace: href => goPane(href, true),
+    back: () => pane.length ? setPane(current => current.slice(0, -1)) : clearPane(),
+    canGoBack: () => pane.length > 0 || !!detailContent,
+    canDismiss: () => pane.length > 1,
+    dismiss: count => setPane(current => current.slice(0, -Math.max(1, count ?? 1))),
+  } : nativeRouter;
+  const showPipeline = !desktop || category !== "group";
+  const showGroups = !desktop || category !== "pipeline";
   const server = getCodexRelayCacheIdentity();
   const paired = hasCodexRelaySession();
   type SectionKey = "pipeline-runs" | "group-runs" | "pipeline-templates" | "group-templates";
@@ -65,25 +87,28 @@ export function WorkflowHome() {
       return next;
     });
   };
-  const [mode, setMode] = useState<"runs" | "templates">("runs");
+  const [mode, setMode] = useState<"runs" | "templates">(initialMode ?? "runs");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [templateFilter, setTemplateFilter] = useState<WorkflowTemplateFilter>("all");
-  const [runFilter, setRunFilter] = useState<WorkflowRunFilter>("all");
+  const [runFilter, setRunFilter] = useState<WorkflowRunFilter>(initialAttention ? "attention" : "all");
   const [view, setView] = useState<"list" | "board">("list");
   const ops = useComputerOperations({ listWorkflowRuns, listWorkflowTemplates });
   const runs = useQuery({
     queryKey: ["workflow-runs", server],
     queryFn: ops.listWorkflowRuns,
-    enabled: paired && mode === "runs",
+    enabled: paired && showPipeline && mode === "runs",
     refetchInterval: 3000,
   });
   const templates = useQuery({
     queryKey: ["workflow-templates", server],
     queryFn: ops.listWorkflowTemplates,
-    enabled: paired && mode === "templates",
+    enabled: paired && showPipeline && mode === "templates",
   });
   const active = mode === "runs" ? runs : templates;
+  useEffect(() => {
+    if (initialMode) { setMode(initialMode); setRunFilter(initialAttention ? "attention" : "all"); }
+  }, [initialMode, initialAttention]);
   const switchMode = (next: "runs" | "templates") => {
     setMode(next);
     setSearchOpen(false);
@@ -91,9 +116,11 @@ export function WorkflowHome() {
     setRunFilter("all");
     setTemplateFilter("all");
   };
-  const selectNeedsAction = () => {
-    switchMode("runs");
-    setRunFilter("attention");
+  const selectCategory = (next: typeof category) => {
+    setCategory(next);
+    clearPane();
+    setRunFilter("all");
+    setTemplateFilter("all");
   };
   const term = query.trim().toLocaleLowerCase();
   const isCollapsed = (key: SectionKey) => !term && collapsedSections.has(key);
@@ -216,7 +243,7 @@ export function WorkflowHome() {
   };
   const page = (
     <SafeAreaView
-      edges={["top", "left", "right"]}
+      edges={desktop ? [] : ["top", "left", "right"]}
       style={[styles.page, { backgroundColor: theme.background }]}
     >
       {desktop ? (
@@ -270,8 +297,8 @@ export function WorkflowHome() {
             {botText("连接 Mac Relay 后可使用 Workflow", "Connect to Mac Relay to use Workflow")}
           </Text>
         ) : null}
-        {active.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
-        {active.error ? (
+        {showPipeline && active.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
+        {showPipeline && active.error ? (
           <Pressable onPress={() => void active.refetch()}>
             <Text style={{ color: theme.danger }}>
               {botError(active.error)} · {botText("点击重试", "Tap to retry")}
@@ -281,9 +308,9 @@ export function WorkflowHome() {
         {desktop ? (
           <View style={{ paddingTop: 18, gap: 6 }}>
             <Text style={{ fontSize: 25, fontWeight: "700" }}>
-              {mode === "runs"
-                ? botText("工作流实例", "Workflow instances")
-                : botText("工作流模板", "Workflow templates")}
+              {category === "group" ? (mode === "runs" ? botText("群组协作实例", "Group instances") : botText("群组协作模板", "Group templates"))
+                : category === "pipeline" ? (mode === "runs" ? botText("工作流实例", "Workflow instances") : botText("工作流模板", "Workflow templates"))
+                : (mode === "runs" ? botText("全部实例", "All instances") : botText("全部模板", "All templates"))}
             </Text>
             <Text style={{ color: theme.textSecondary }}>
               {mode === "runs"
@@ -334,7 +361,7 @@ export function WorkflowHome() {
             ))}
           </View>
         ) : null}
-        {mode === "runs" ? (
+        {mode === "runs" && showPipeline ? (
           <View style={styles.filters}>
             {(
               [
@@ -376,6 +403,7 @@ export function WorkflowHome() {
             })}
           </View>
         ) : null}
+        {showPipeline && <>
         <View style={styles.section}>
           <WorkflowSectionHeading
             title={mode === "runs"
@@ -636,51 +664,24 @@ export function WorkflowHome() {
               : botText("暂无 Pipeline 模板", "No Pipeline templates")}
           </Text>
         ) : null}
-        {mode === "runs" ? (
+        </>}
+        {showGroups && (mode === "runs" ? (
           runFilter === "all" ? (
             <WorkflowGroups paired={paired} term={term} collapsed={isCollapsed("group-runs")} onToggleCollapse={() => toggleSection("group-runs")} />
           ) : null
         ) : (
           <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} collapsed={isCollapsed("group-templates")} onToggleCollapse={() => toggleSection("group-templates")} />
-        )}
+        ))}
       </ScrollView>
     </SafeAreaView>
   );
   if (!desktop) return page;
   return (
-    <View style={{ flex: 1, flexDirection: "row", backgroundColor: theme.background }}>
-      <View
-        style={{
-          width: sidebarCollapsed ? 56 : 264,
-          backgroundColor: theme.backgroundAlt,
-          borderRightColor: theme.borderSubtle,
-          borderRightWidth: StyleSheet.hairlineWidth,
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", padding: 10, gap: 5 }}>
-          {!sidebarCollapsed && (
-            <Text style={{ fontWeight: "700", fontSize: 15, flex: 1 }}>Codex Relay</Text>
-          )}
-          {!sidebarCollapsed && <Pressable accessibilityRole="button" accessibilityLabel={botText("搜索工作流", "Search workflows")}
-            onPress={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }}
-            style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="search" size={18} tintColor={theme.textSecondary} />
-          </Pressable>}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              sidebarCollapsed ? "Expand Workflow sidebar" : "Collapse Workflow sidebar"
-            }
-            onPress={() => setSidebarCollapsed(!sidebarCollapsed)}
-            style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-          >
-            <Icon
-              name={sidebarCollapsed ? "sidebarShow" : "sidebarHide"}
-              size={18}
-              tintColor={theme.textSecondary}
-            />
-          </Pressable>
-        </View>
+    <DesktopWorkspaceShell actions={<Pressable accessibilityRole="button" accessibilityLabel={botText("搜索工作流", "Search workflows")}
+        onPress={() => { clearPane(); setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }}
+        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="search" size={18} tintColor={theme.textSecondary} />
+      </Pressable>} sidebar={() => (
         <View style={{ flex: 1, padding: sidebarCollapsed ? 5 : 10, gap: 6 }}>
           {!sidebarCollapsed && searchOpen && (
             <TextInput accessibilityLabel={botText("搜索工作流", "Search workflows")}
@@ -695,57 +696,36 @@ export function WorkflowHome() {
           )}
           {(
             [
-              {
-                key: "runs",
-                label: botText("实例", "Instances"),
-                icon: "workflow",
-                onPress: () => {
-                  switchMode("runs");
-                  setRunFilter("all");
-                },
-                selected: mode === "runs" && runFilter !== "attention",
-              },
-              {
-                key: "templates",
-                label: botText("模板", "Templates"),
-                icon: "file",
-                onPress: () => switchMode("templates"),
-                selected: mode === "templates",
-              },
-              {
-                key: "attention",
-                label: botText("待处理", "Needs action"),
-                icon: "clock",
-                onPress: selectNeedsAction,
-                selected: mode === "runs" && runFilter === "attention",
-              },
+              { key: "all", label: botText("全部", "All"), icon: "menu" },
+              { key: "pipeline", label: botText("工作流", "Workflows"), icon: "workflow" },
+              { key: "group", label: botText("群组协作", "Group collaboration"), icon: "users" },
             ] as const
           ).map((item) => (
             <Pressable
               key={item.key}
               accessibilityRole="button"
               accessibilityLabel={item.label}
-              accessibilityState={{ selected: item.selected }}
-              onPress={item.onPress}
+              accessibilityState={{ selected: category === item.key }}
+              onPress={() => selectCategory(item.key)}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 9,
                 padding: 10,
                 borderRadius: 7,
-                backgroundColor: item.selected ? theme.backgroundSelected : "transparent",
+                backgroundColor: category === item.key ? theme.backgroundSelected : "transparent",
               }}
             >
               <Icon
                 name={item.icon}
                 size={17}
-                tintColor={item.selected ? theme.accent : theme.textSecondary}
+                tintColor={category === item.key ? theme.accent : theme.textSecondary}
               />
               {!sidebarCollapsed && (
                 <Text
                   style={{
-                    color: item.selected ? theme.accent : theme.text,
-                    fontWeight: item.selected ? "600" : "400",
+                    color: category === item.key ? theme.accent : theme.text,
+                    fontWeight: category === item.key ? "600" : "400",
                   }}
                 >
                   {item.label}
@@ -754,14 +734,11 @@ export function WorkflowHome() {
             </Pressable>
           ))}
         </View>
-        <DesktopNavigationRail
-          activeTab={desktop.activeTab}
-          onSelectTab={desktop.onSelectTab}
-          layout={sidebarCollapsed ? "rail" : "footer"}
-        />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>{page}</View>
-    </View>
+      )}>
+      <DesktopPaneRouterProvider value={router}>
+        {pane.length > 0 ? <WorkflowPaneScreen key={JSON.stringify(pane.at(-1))} route={pane.at(-1)!} /> : (!externalDismissed && detailContent ? detailContent : page)}
+      </DesktopPaneRouterProvider>
+    </DesktopWorkspaceShell>
   );
 }
 const styles = StyleSheet.create({

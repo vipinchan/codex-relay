@@ -1,3 +1,4 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
 import { useLocalSearchParams } from "expo-router";
 import { WorkflowRunDetail } from "@/components/workflow/WorkflowRunDetail";
 export default function WorkflowRun() {
@@ -9,6 +10,7 @@ export default function WorkflowRun() {
     review?: string;
   }>();
   return (
+    <DesktopDetailFrame owner="workflow">
     <WorkflowRunDetail
       id={id}
       focusedStageId={stageId}
@@ -16,5 +18,6 @@ export default function WorkflowRun() {
       focusedAttemptId={attemptId}
       focusedReview={review === "1"}
     />
+    </DesktopDetailFrame>
   );
 }

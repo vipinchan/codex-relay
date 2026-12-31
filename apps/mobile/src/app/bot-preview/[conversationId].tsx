@@ -1,3 +1,4 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
 import { useLocalSearchParams } from "expo-router";
 
 import { BotPreviewScreen } from "@/components/bots/BotPreviewScreen";
@@ -9,5 +10,5 @@ export default function BotPreviewRoute() {
     memberBotId?: string;
     memberThreadId?: string;
   }>();
-  return <BotPreviewScreen conversationId={conversationId} filePath={filePath} memberBotId={memberBotId} memberThreadId={memberThreadId} />;
+  return <DesktopDetailFrame><BotPreviewScreen conversationId={conversationId} filePath={filePath} memberBotId={memberBotId} memberThreadId={memberThreadId} /></DesktopDetailFrame>;
 }

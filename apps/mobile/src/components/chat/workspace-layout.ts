@@ -86,3 +86,13 @@ export function clampPreviewWidth(width: number, availableWidth: number): number
   );
   return Math.max(MIN_PREVIEW_WIDTH, Math.min(width, maxPossible));
 }
+
+export const DESKTOP_SIDEBAR_DEFAULT_WIDTH = 264;
+export function desktopSidebarWidth(collapsed: boolean, width = DESKTOP_SIDEBAR_DEFAULT_WIDTH) {
+  return collapsed ? MAC_ICON_RAIL_WIDTH : width;
+}
+
+/** SafeAreaView reserves the reported inset; supplement only any missing Mac strip. */
+export function desktopShellTopPadding(topInset: number, isMac = isMacCatalystPlatform()) {
+  return Math.max(0, titlebarInset(topInset, isMac) - topInset);
+}

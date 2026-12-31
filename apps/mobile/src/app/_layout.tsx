@@ -39,6 +39,7 @@ import {
   canRouteLegacyNotification,
 } from "@/lib/computer-profiles";
 
+import { DesktopNavigationHost } from "@/components/chat/DesktopNavigationHost";
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { useInitialPushNotificationRegistration } from "@/hooks/use-initial-push-notification-registration";
 import { addHotUpdaterLog, formatHotUpdaterProgress } from "@/lib/hot-updater-logs";
@@ -282,6 +283,7 @@ function TabLayout() {
           <KeyboardProvider>
             <BottomSheetModalProvider>
               <AnimatedSplashOverlay />
+              <DesktopNavigationHost key={connectionGeneration}>
               <Stack
                 key={connectionGeneration}
                 screenOptions={{
@@ -390,6 +392,7 @@ function TabLayout() {
                   }}
                 />
               </Stack>
+              </DesktopNavigationHost>
               <PortalHost />
             </BottomSheetModalProvider>
           </KeyboardProvider>

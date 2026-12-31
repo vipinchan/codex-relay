@@ -9,7 +9,7 @@ import { WorkflowTemplateImport } from "./WorkflowTemplateImport";
 import { encodePortableTemplate } from "./workflow-portable-template";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "@/components/bots/bot-ui";
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
@@ -43,6 +43,7 @@ export function WorkflowGroups({ paired, term, collapsed = false, onToggleCollap
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity();
   const theme = useTheme();
   const desktop = useDesktopNavigation();
@@ -196,6 +197,7 @@ export function WorkflowGroupTemplates({
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity();
   const theme = useTheme();
   const ops = useComputerOperations({ listWorkflowGroupTemplates });
@@ -301,6 +303,7 @@ export function WorkflowGroupTemplates({
   );
 }
 export function WorkflowGroupTemplateEditor({ id }: { id?: string }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity(),
     theme = useTheme(),
     qc = useQueryClient();
@@ -797,6 +800,7 @@ export function WorkflowGroupTemplateEditor({ id }: { id?: string }) {
   );
 }
 export function WorkflowGroupCreator({ templateId }: { templateId?: string }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity(),
     theme = useTheme(),
     qc = useQueryClient();

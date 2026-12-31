@@ -1,3 +1,4 @@
+vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({ DesktopWorkspaceShell: ({ children }: { children: React.ReactNode }) => children }));
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";

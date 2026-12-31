@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BotConversation, BotSessionBinding } from "codex-relay/api-schema";
-import { router, useNavigation } from "expo-router";
+import { useNavigation } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
 import {
@@ -57,6 +58,7 @@ export function BotGroupSettingsScreen({
   memberBinding?: BotSessionBinding;
   memberSession?: boolean;
 }) {
+  const router = useDesktopPaneRouter();
   const { deleteBotConversation, listBots, listThreads, updateBotConversation } =
     useComputerOperations({
       deleteBotConversation: rawDeleteBotConversation,

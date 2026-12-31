@@ -1,6 +1,7 @@
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -46,6 +47,7 @@ export function BotPreviewScreen({
   memberBotId?: string;
   memberThreadId?: string;
 }) {
+  const router = useDesktopPaneRouter();
   const {
     getBotConversation,
     getBotConversationRuntime,

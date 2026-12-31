@@ -1,3 +1,4 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
 import { useLocalSearchParams } from "expo-router";
 import { WorkflowRunCreator } from "@/components/workflow/WorkflowRunCreator";
 export default function NewWorkflowRun() {
@@ -7,10 +8,12 @@ export default function NewWorkflowRun() {
     sourceRunId?: string;
   }>();
   return (
+    <DesktopDetailFrame owner="workflow">
     <WorkflowRunCreator
       sourceRunId={sourceRunId}
       templateId={templateId}
       templateVersion={templateVersion ? Number(templateVersion) : undefined}
     />
+    </DesktopDetailFrame>
   );
 }

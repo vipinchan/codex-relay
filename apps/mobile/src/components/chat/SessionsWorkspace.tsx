@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import {
   View,
   Pressable,
-  Text,
   useWindowDimensions,
   StyleSheet as RNStyleSheet,
 } from "react-native";
@@ -19,7 +18,7 @@ import { NewChatWorkspaceScreen } from "./NewChatWorkspaceScreen";
 import { useIpadSplitLayout } from "./ipad-split-layout";
 import { clampSidebarWidth } from "./workspace-layout";
 import { useDesktopNavigation } from "./desktop-navigation-context";
-import { DesktopNavigationRail } from "./DesktopNavigationRail";
+import { DesktopWorkspaceShell } from "./DesktopWorkspaceShell";
 import { Icon } from "@/components/ui/icon";
 import { BotChatScreen } from "@/components/bots/BotChatScreen";
 import type { SessionListItem } from "./session-list-model";
@@ -43,13 +42,13 @@ export function SessionsWorkspace() {
       Gesture.Pan()
         .runOnJS(true)
         .onBegin(() => {
-          beginSidebarResize();
+          (desktop?.beginSidebarResize ?? beginSidebarResize)();
           hapticSelection();
         })
         .onUpdate((event) => {
-          resizeSidebar(event.translationX);
+          (desktop?.resizeSidebar ?? resizeSidebar)(event.translationX);
         }),
-    [beginSidebarResize, resizeSidebar],
+    [beginSidebarResize, resizeSidebar, desktop?.beginSidebarResize, desktop?.resizeSidebar],
   );
 
   const selectSession = (item: SessionListItem) => {
@@ -85,87 +84,46 @@ export function SessionsWorkspace() {
       <NewChatWorkspaceScreen
         embedded
         onCancel={showList}
-        onShowSidebar={isSidebarVisible ? undefined : toggleSidebar}
+        onShowSidebar={desktop.sidebarCollapsed ? desktop.toggleSidebar : undefined}
       />
     ) : (
-      <ConversationsHome onSelectSession={selectSession} onCreateNewChat={newSession} />
+      <ConversationsHome insideDesktopShell onSelectSession={selectSession} onCreateNewChat={newSession} />
     )
   ) : null;
-  const desktopFooter = desktop ? (
-    <DesktopNavigationRail
-      activeTab={desktop.activeTab}
-      onSelectTab={desktop.onSelectTab}
-      layout={isSidebarVisible ? "footer" : "rail"}
-    />
-  ) : null;
+  const resizeHandle = (
+    <GestureDetector gesture={sidebarResizeGesture}><Animated.View accessibilityLabel="Resize thread sidebar"
+      style={[styles.resizeHandle, { cursor: "col-resize" } as RNStyleSheet.NamedStyles<unknown>]}>
+      <View style={[styles.resizeGrip, { backgroundColor: theme.borderSubtle }]} />
+    </Animated.View></GestureDetector>
+  );
+  if (desktop) return (
+    <DesktopWorkspaceShell resizeHandle={resizeHandle}
+      actions={<Pressable accessibilityRole="button" accessibilityLabel="All conversations" onPress={showList} style={styles.brandButton}>
+        <Icon name="menu" size={16} tintColor={theme.textSecondary} />
+      </Pressable>}
+      sidebar={(collapsed) => collapsed ? (
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="All conversations" onPress={showList} style={styles.brandButton}><Icon name="menu" size={20} tintColor={theme.textSecondary} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="New chat" onPress={newSession} style={styles.brandButton}><Icon name="newChat" size={20} tintColor={theme.accent} /></Pressable>
+        </View>
+      ) : <ConversationsHome variant="sidebar" insideDesktopShell selectedThreadId={chosen?.id} onSelectSession={selectSession} onCreateNewChat={newSession} />}>
+      {desktopMain}
+    </DesktopWorkspaceShell>
+  );
 
   return (
     <View style={styles.container}>
       {isSidebarVisible ? (
         <View style={[styles.sidebarPane, { width: clampedWidth }]}>
-          {desktop ? (
-            <View style={styles.desktopBrand}>
-              <Text style={{ color: theme.text, fontWeight: "700", fontSize: 14, flex: 1 }}>
-                Codex Relay
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="All conversations"
-                onPress={showList}
-                style={styles.brandButton}
-              >
-                <Icon name="menu" size={16} tintColor={theme.textSecondary} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Collapse sidebar"
-                onPress={toggleSidebar}
-                style={styles.brandButton}
-              >
-                <Icon name="sidebarHide" size={18} tintColor={theme.textSecondary} />
-              </Pressable>
-            </View>
-          ) : null}
           <ConversationsHome
             variant="sidebar"
-            selectedThreadId={desktop ? chosen?.id : activeThreadId}
-            onSelectSession={desktop ? selectSession : undefined}
+            selectedThreadId={activeThreadId}
             onSelectThread={(thread) => {
               setActiveThread(thread.id);
               requestThreadStreamReconnect(thread.id);
             }}
             onCreateNewChat={newSession}
           />
-          {desktopFooter}
-        </View>
-      ) : desktop ? (
-        <View style={styles.collapsedPane}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Expand sidebar"
-            onPress={toggleSidebar}
-            style={styles.brandButton}
-          >
-            <Icon name="sidebarShow" size={20} tintColor={theme.textSecondary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="All conversations"
-            onPress={showList}
-            style={styles.brandButton}
-          >
-            <Icon name="menu" size={20} tintColor={theme.textSecondary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New chat"
-            onPress={newSession}
-            style={styles.brandButton}
-          >
-            <Icon name="newChat" size={20} tintColor={theme.accent} />
-          </Pressable>
-          <View style={{ flex: 1 }} />
-          {desktopFooter}
         </View>
       ) : null}
 
@@ -184,9 +142,7 @@ export function SessionsWorkspace() {
       ) : null}
 
       <View style={styles.mainPane}>
-        {desktop ? (
-          desktopMain
-        ) : !hasPairedSession ? (
+        {!hasPairedSession ? (
           <ChatScreen embedded />
         ) : activeThreadId ? (
           <ChatScreen key={activeThreadId} embedded />
@@ -207,29 +163,12 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     backgroundColor: theme.background,
   },
-  desktopBrand: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: theme.backgroundAlt,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.borderSubtle,
-  },
   brandButton: {
     width: 34,
     height: 34,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 7,
-  },
-  collapsedPane: {
-    width: 56,
-    backgroundColor: theme.backgroundAlt,
-    alignItems: "center",
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: theme.borderSubtle,
-    paddingTop: 8,
   },
   sidebarPane: {
     height: "100%",

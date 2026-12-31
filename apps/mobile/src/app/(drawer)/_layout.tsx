@@ -1,42 +1,16 @@
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useTheme } from "@/hooks/use-theme";
-import { Tabs, usePathname, useRouter } from "expo-router";
+import { Tabs } from "expo-router";
 import { Bot, MessageSquare, Settings, Workflow } from "lucide-react-native";
 import { View, useWindowDimensions } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import { DesktopNavigationRail, type DesktopTab } from "@/components/chat/DesktopNavigationRail";
 import { shouldShowDesktopNavigation } from "@/components/chat/workspace-layout";
-import { useState } from "react";
-import {
-  DesktopNavigationProvider,
-  type DesktopSessionPanel,
-} from "@/components/chat/desktop-navigation-context";
-
 const zh = isChineseAppLocale;
 
 export default function MainTabsLayout() {
   const theme = useTheme();
-  const router = useRouter();
-  const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isDesktop = shouldShowDesktopNavigation(width);
-  const [panel, setPanel] = useState<DesktopSessionPanel>({ kind: "list" });
-
-  const activeTab: DesktopTab = pathname.includes("bots")
-    ? "bots"
-    : pathname.includes("workflow")
-      ? "workflow"
-      : pathname.includes("settings")
-        ? "settings-tab"
-        : "index";
-
-  const handleSelectTab = (tab: DesktopTab) => {
-    if (tab === "index") {
-      router.navigate("/(drawer)");
-    } else {
-      router.navigate(`/(drawer)/${tab}`);
-    }
-  };
 
   const tabsContent = (
     <Tabs
@@ -87,16 +61,9 @@ export default function MainTabsLayout() {
   );
 
   return (
-    <DesktopNavigationProvider
-      value={{ enabled: isDesktop, activeTab, onSelectTab: handleSelectTab, panel, setPanel }}
-    >
-      <View style={styles.desktopContainer}>
-        {isDesktop && activeTab !== "index" && activeTab !== "workflow" && activeTab !== "bots" ? (
-          <DesktopNavigationRail activeTab={activeTab} onSelectTab={handleSelectTab} />
-        ) : null}
-        <View style={styles.desktopContent}>{tabsContent}</View>
-      </View>
-    </DesktopNavigationProvider>
+    <View style={styles.desktopContainer}>
+      <View style={styles.desktopContent}>{tabsContent}</View>
+    </View>
   );
 }
 

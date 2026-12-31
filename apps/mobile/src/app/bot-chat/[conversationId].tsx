@@ -1,3 +1,5 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
+import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { useLocalSearchParams } from "expo-router";
 
 import { BotChatScreen } from "@/components/bots/BotChatScreen";
@@ -13,9 +15,12 @@ export default function BotChatRoute() {
       fromWorkflowRunId?: string;
       openPreview?: string;
     }>();
+  const desktop = useDesktopNavigation();
   return (
+    <DesktopDetailFrame>
     <BotChatScreen
       key={conversationId + ":" + (memberThreadId ?? memberBotId ?? "")}
+      embedded={!!desktop}
       conversationId={conversationId}
       messageId={messageId}
       memberBotId={memberBotId}
@@ -24,5 +29,6 @@ export default function BotChatRoute() {
       fromWorkflowRunId={fromWorkflowRunId}
       initialPreview={openPreview === "1"}
     />
+    </DesktopDetailFrame>
   );
 }

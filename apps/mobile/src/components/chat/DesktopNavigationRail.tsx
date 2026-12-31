@@ -16,10 +16,12 @@ export function DesktopNavigationRail({
   activeTab,
   onSelectTab,
   layout = "rail",
+  embedded = false,
 }: {
   activeTab: DesktopTab;
   onSelectTab: (tab: DesktopTab) => void;
   layout?: "rail" | "footer";
+  embedded?: boolean;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -52,7 +54,7 @@ export function DesktopNavigationRail({
       style={
         layout === "footer"
           ? styles.footer
-          : [styles.rail, { paddingTop: titlebarInset(insets.top) + 12 }]
+          : [styles.rail, { paddingTop: embedded ? 12 : titlebarInset(insets.top) + 12 }]
       }
     >
       <View style={layout === "footer" ? styles.footerItems : styles.itemsContainer}>

@@ -52,6 +52,7 @@ import {
   Terminal,
   Trash2,
   Upload,
+  Users,
   X,
   Zap,
 } from "lucide-react-native";
@@ -62,6 +63,7 @@ export type AppIconName =
   | "agentAtom"
   | "bot"
   | "workflow"
+  | "users"
   | "agentGem"
   | "agentShell"
   | "archive"
@@ -124,6 +126,7 @@ const iconComponents: Record<AppIconName, LucideComponent> = {
   agentAtom: Atom,
   bot: Bot,
   workflow: Workflow,
+  users: Users,
   agentGem: Gem,
   agentShell: Shell,
   archive: Archive,

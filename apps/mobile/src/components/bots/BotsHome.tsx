@@ -1,12 +1,12 @@
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 
-import { DesktopNavigationRail } from "@/components/chat/DesktopNavigationRail";
+import { DesktopWorkspaceShell } from "@/components/chat/DesktopWorkspaceShell";
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { appLocale } from "@/lib/app-locale";
 import { Icon } from "@/components/ui/icon";
@@ -23,8 +23,15 @@ import {
 
 import { botHomeSummary, resolveDirectBotConversation } from "./bot-home";
 import { BotAvatar, BotRow, botError, botText } from "./bot-ui";
+import { BotChatScreen } from "./BotChatScreen";
+import { BotDetailScreen } from "./BotDetailScreen";
+import { DesktopDetailInsetProvider } from "@/components/chat/desktop-detail-insets";
 
-export function BotsHome() {
+type BotSelection =
+  | { kind: "conversation"; botId: string; conversationId: string }
+  | { kind: "profile"; botId: string };
+
+export function BotsHome({ detailContent }: { detailContent?: ReactNode } = {}) {
   const { listBots, listBotConversations } = useComputerOperations({
     listBots: rawListBots,
     listBotConversations: rawListBotConversations,
@@ -32,13 +39,18 @@ export function BotsHome() {
 
   const theme = useTheme();
   const desktop = useDesktopNavigation();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarCollapsed = desktop?.sidebarCollapsed ?? false;
   const [serverUrl, setServerUrl] = useState(getCodexRelayCacheIdentity());
   const [paired, setPaired] = useState(hasCodexRelaySession());
   const [focused, setFocused] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const opening = useRef(false);
+  const [selection, setSelection] = useState<BotSelection>();
+  const openRequest = useRef(0);
+  const showOverview = () => {
+    ++openRequest.current;
+    setSelection(undefined);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -74,21 +86,23 @@ export function BotsHome() {
   }
 
   const openBot = async (botId: string) => {
-    if (opening.current) return;
+    const requested = ++openRequest.current;
     Keyboard.dismiss();
+    const show = (next: BotSelection) => {
+      if (requested !== openRequest.current) return;
+      if (desktop) setSelection(next);
+      else if (next.kind === "conversation") router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: next.conversationId } });
+      else router.push({ pathname: "/bot/[botId]", params: { botId: next.botId } });
+    };
     if (allBots.find((bot) => bot.id === botId)?.archivedAt) {
-      router.push({ pathname: "/bot/[botId]", params: { botId } });
+      show({ kind: "profile", botId });
       return;
     }
-    opening.current = true;
     try {
       const latest = await resolveDirectBotConversation(botId, listBotConversations);
-      if (latest) router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: latest.id } });
-      else router.push({ pathname: "/bot/[botId]", params: { botId } });
+      show(latest ? { kind: "conversation", botId, conversationId: latest.id } : { kind: "profile", botId });
     } catch (error) {
-      Alert.alert(botText("无法加载会话", "Could not load sessions"), botError(error));
-    } finally {
-      opening.current = false;
+      if (requested === openRequest.current) Alert.alert(botText("无法加载会话", "Could not load sessions"), botError(error));
     }
   };
   const createBot = () => {
@@ -96,6 +110,13 @@ export function BotsHome() {
     router.push("/bot/new");
   };
   if (desktop) {
+    const selectedContent = selection ? (
+      <DesktopDetailInsetProvider>
+        {selection.kind === "conversation"
+          ? <BotChatScreen key={selection.conversationId} embedded conversationId={selection.conversationId} onBack={showOverview} />
+          : <BotDetailScreen key={selection.botId} botId={selection.botId} onBack={showOverview} />}
+      </DesktopDetailInsetProvider>
+    ) : undefined;
     const renderGrid = (items: typeof bots, archived = false) => (
       <View style={styles.desktopGrid}>
         {items.map((bot) => (
@@ -133,20 +154,11 @@ export function BotsHome() {
       </View>
     );
     return (
-      <SafeAreaView edges={["top", "left", "right"]} style={styles.desktopShell}>
-        <View style={[styles.desktopSidebar, { width: sidebarCollapsed ? 56 : 264 }]}>
-          <View style={styles.desktopSidebarHeader}>
-            {!sidebarCollapsed && <Text style={styles.desktopBrand}>Codex Relay</Text>}
-            {!sidebarCollapsed && <Pressable accessibilityRole="button"
-              accessibilityLabel={searchOpen ? botText("关闭搜索", "Close search") : botText("搜索机器人", "Search BOTs")}
-              onPress={toggleSearch} style={styles.desktopIconButton}>
-              <Icon name={searchOpen ? "x" : "search"} size={18} tintColor={theme.textSecondary} />
-            </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel={sidebarCollapsed ? botText("展开 BOT 侧栏", "Expand BOT sidebar") : botText("折叠 BOT 侧栏", "Collapse BOT sidebar")}
-              onPress={() => setSidebarCollapsed(!sidebarCollapsed)} style={styles.desktopIconButton}>
-              <Icon name={sidebarCollapsed ? "sidebarShow" : "sidebarHide"} size={18} tintColor={theme.textSecondary} />
-            </Pressable>
-          </View>
+      <DesktopWorkspaceShell actions={<Pressable accessibilityRole="button"
+        accessibilityLabel={searchOpen ? botText("关闭搜索", "Close search") : botText("搜索机器人", "Search BOTs")}
+        onPress={toggleSearch} style={styles.desktopIconButton}>
+        <Icon name={searchOpen ? "x" : "search"} size={18} tintColor={theme.textSecondary} />
+      </Pressable>} sidebar={() => (
           <ScrollView contentContainerStyle={styles.desktopSidebarContent} keyboardShouldPersistTaps="handled">
             {!sidebarCollapsed && <>
               {searchOpen && <TextInput autoFocus value={search} onChangeText={setSearch}
@@ -161,7 +173,7 @@ export function BotsHome() {
               {visibleBots.map((bot) => (
                 <Pressable key={bot.id} accessibilityRole="button"
                   accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
-                  onPress={() => openBot(bot.id)} style={styles.desktopSidebarRow}>
+                  onPress={() => openBot(bot.id)} accessibilityState={{ selected: selection?.botId === bot.id }} style={[styles.desktopSidebarRow, selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected }]}>
                   <BotAvatar bot={bot} size={29} />
                   <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
                 </Pressable>
@@ -170,17 +182,15 @@ export function BotsHome() {
               {archivedBots.map((bot) => (
                 <Pressable key={bot.id} accessibilityRole="button"
                   accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
-                  onPress={() => openBot(bot.id)} style={styles.desktopSidebarRow}>
+                  onPress={() => openBot(bot.id)} accessibilityState={{ selected: selection?.botId === bot.id }} style={[styles.desktopSidebarRow, selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected }]}>
                   <BotAvatar bot={bot} size={29} />
                   <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
                 </Pressable>
               ))}
             </>}
           </ScrollView>
-          <DesktopNavigationRail activeTab={desktop.activeTab} onSelectTab={desktop.onSelectTab}
-            layout={sidebarCollapsed ? "rail" : "footer"} />
-        </View>
-        <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={styles.desktopContent} keyboardShouldPersistTaps="handled">
+        )}>
+        {selectedContent ?? detailContent ?? <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={styles.desktopContent} keyboardShouldPersistTaps="handled">
           <View style={styles.desktopMainHeader}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text accessibilityRole="header" style={styles.desktopTitle}>BOT</Text>
@@ -199,8 +209,8 @@ export function BotsHome() {
           {renderGrid(visibleBots)}
           {!visibleBots.length && <Text style={styles.empty}>{term ? botText("没有匹配的 BOT", "No matching BOTs") : botText("还没有 BOT", "No BOTs yet")}</Text>}
           {archivedBots.length > 0 && <><Text style={styles.sectionTitle}>{botText("已归档", "Archived")} · {archivedBots.length}</Text>{renderGrid(archivedBots, true)}</>}
-        </ScrollView>
-      </SafeAreaView>
+        </ScrollView>}
+      </DesktopWorkspaceShell>
     );
   }
 
@@ -323,10 +333,6 @@ export function BotsHome() {
 
 const styles = StyleSheet.create((theme) => ({
   screen: { flex: 1 },
-  desktopShell: { flex: 1, flexDirection: "row", backgroundColor: theme.background },
-  desktopSidebar: { backgroundColor: theme.backgroundAlt, borderRightColor: theme.borderSubtle, borderRightWidth: StyleSheet.hairlineWidth },
-  desktopSidebarHeader: { flexDirection: "row", alignItems: "center", padding: 10, gap: 5 },
-  desktopBrand: { fontWeight: "700", fontSize: 15, flex: 1 },
   desktopIconButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   desktopSidebarContent: { flexGrow: 1, padding: 10, gap: 6 },
   desktopSidebarRow: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 40, borderRadius: 7, padding: 8 },

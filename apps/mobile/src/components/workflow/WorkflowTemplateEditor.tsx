@@ -12,7 +12,7 @@ import { WorkflowTemplateImport } from "./WorkflowTemplateImport";
 import { encodePortableTemplate } from "./workflow-portable-template";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { ActivityIndicator, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import {
@@ -48,6 +48,7 @@ const blank = (): WorkflowLightStageDefinition => ({
   autoReworkLimit: 1,
 });
 export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; importOpen?: boolean }) {
+  const router = useDesktopPaneRouter();
   const server = getCodexRelayCacheIdentity();
   const qc = useQueryClient();
   const theme = useTheme();

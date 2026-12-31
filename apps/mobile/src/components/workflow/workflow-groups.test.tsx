@@ -109,3 +109,16 @@ it("collapses group templates independently without hiding creation", () => {
   expect(state.push).toHaveBeenCalledWith("/workflow-group/template");
   expect(renderToStaticMarkup(<WorkflowGroupTemplates paired term="" collapsed={false} onToggleCollapse={toggle} />)).toContain("Team Template");
 });
+
+it("routes Group instances and templates through the existing desktop content pane", async () => {
+  const { DesktopPaneRouterProvider } = await import("@/components/chat/desktop-pane-router");
+  const panePush = vi.fn();
+  const native = (await import("expo-router")).router;
+  renderToStaticMarkup(<DesktopPaneRouterProvider value={{ ...native, push: panePush }}>
+    <WorkflowGroups paired term="" /><WorkflowGroupTemplates paired term="" />
+  </DesktopPaneRouterProvider>);
+  state.actions.Team();
+  expect(panePush).toHaveBeenLastCalledWith({ pathname: "/bot-chat/[conversationId]", params: { conversationId: "group-original" } });
+  state.actions["Team Template"]();
+  expect(panePush).toHaveBeenLastCalledWith({ pathname: "/workflow-group/template", params: { id: "template-original" } });
+});

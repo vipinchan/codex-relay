@@ -16,6 +16,8 @@ import { StyleSheet } from "react-native-unistyles";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { getActiveComputer, removeComputer } from "@/lib/computer-profiles";
 
+import { DesktopWorkspaceShell } from "@/components/chat/DesktopWorkspaceShell";
+import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { ComputerSettings } from "@/components/settings/ComputerSettings";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 
@@ -61,6 +63,10 @@ type PushNotificationPreference = keyof typeof defaultPushNotificationPreference
 
 export default function SettingsScreen({ embedded = false }: { embedded?: boolean }) {
   const theme = useTheme();
+  const desktopNav = useDesktopNavigation();
+  const desktop = embedded ? desktopNav : undefined;
+  const [settingsSection, setSettingsSection] = useState("all");
+  const showSection = (id: string) => !desktop || settingsSection === "all" || settingsSection === id;
   const { getPushNotificationSettings, registerPushNotifications, unregisterPushNotifications } =
     useComputerOperations({
       getPushNotificationSettings: rawGetPushNotificationSettings,
@@ -290,9 +296,9 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     void Linking.openURL(url);
   }
 
-  return (
+  const page = (
     <SafeAreaView
-      edges={["top", "left", "right"]}
+      edges={desktop ? [] : ["top", "left", "right"]}
       style={[styles.screen, { backgroundColor: theme.background }]}
     >
       <View style={styles.container}>
@@ -325,8 +331,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           showsVerticalScrollIndicator={false}
           style={styles.scroll}
         >
-          <AppearanceSettings />
-          <Animated.View layout={settingsLayoutTransition} style={styles.section}>
+          {showSection("appearance") && <AppearanceSettings />}
+          {showSection("project") && <Animated.View layout={settingsLayoutTransition} style={styles.section}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
               {appText("项目", "Project")}
             </ThemedText>
@@ -380,9 +386,9 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 <Icon name="externalLink" size={15} tintColor={theme.textSecondary} />
               </Pressable>
             </Animated.View>
-          </Animated.View>
+          </Animated.View>}
 
-          <Animated.View layout={settingsLayoutTransition} style={styles.section}>
+          {showSection("usage") && <Animated.View layout={settingsLayoutTransition} style={styles.section}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
               {appText("使用额度", "Usage Limits")}
             </ThemedText>
@@ -423,11 +429,11 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 </Animated.View>
               )}
             </Animated.View>
-          </Animated.View>
+          </Animated.View>}
 
-          <ComputerSettings />
+          {showSection("computers") && <ComputerSettings />}
 
-          {hasPairedSession ? (
+          {hasPairedSession && showSection("notifications") ? (
             <Animated.View layout={settingsLayoutTransition} style={styles.section}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
                 {appText("通知", "Notifications")}
@@ -497,7 +503,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
             </Animated.View>
           ) : null}
 
-          {hasPairedSession ? (
+          {hasPairedSession && showSection("session") ? (
             <Animated.View layout={settingsLayoutTransition} style={styles.section}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
                 {appText("会话", "Session")}
@@ -529,7 +535,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
             </Animated.View>
           ) : null}
 
-          <Animated.View layout={settingsLayoutTransition} style={styles.versionFooter}>
+          {showSection("version") && <Animated.View layout={settingsLayoutTransition} style={styles.versionFooter}>
             <Animated.View layout={settingsLayoutTransition} style={styles.versionRow}>
               <Pressable
                 accessible={false}
@@ -676,10 +682,32 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 )}
               </Animated.View>
             ) : null}
-          </Animated.View>
+          </Animated.View>}
         </ScrollView>
       </View>
     </SafeAreaView>
+  );
+  if (!desktop) return page;
+  const sections = [
+    ["all", appText("全部设置", "All settings")],
+    ["appearance", appText("外观", "Appearance")],
+    ["project", appText("项目", "Project")],
+    ["usage", appText("使用额度", "Usage limits")],
+    ["computers", appText("电脑", "Computers")],
+    ...(hasPairedSession ? [["notifications", appText("通知", "Notifications")], ["session", appText("会话", "Session")]] : []),
+    ["version", appText("版本", "Version")],
+  ];
+  return (
+    <DesktopWorkspaceShell sidebar={(collapsed) => !collapsed ? (
+      <ScrollView contentContainerStyle={{ padding: 10, gap: 6 }}>
+        <ThemedText themeColor="textSecondary" style={{ fontSize: 12, paddingVertical: 8 }}>{appText("设置管理", "Settings")}</ThemedText>
+        {sections.map(([id,label]) => <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
+          accessibilityState={{ selected: settingsSection === id }} onPress={() => setSettingsSection(id)}
+          style={{ minHeight: 40, borderRadius: 7, padding: 10, justifyContent: "center", backgroundColor: settingsSection === id ? theme.backgroundSelected : "transparent" }}>
+          <ThemedText style={{ color: settingsSection === id ? theme.accent : theme.text, fontWeight: settingsSection === id ? "600" : "400" }}>{label}</ThemedText>
+        </Pressable>)}
+      </ScrollView>
+    ) : null}>{page}</DesktopWorkspaceShell>
   );
 }
 

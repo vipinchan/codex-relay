@@ -1,3 +1,4 @@
+import { DesktopDetailFrame } from "@/components/chat/DesktopDetailFrame";
 import { useLocalSearchParams } from "expo-router";
 import { WorkflowArtifactScreen } from "@/components/workflow/WorkflowArtifactScreen";
 export default function WorkflowArtifact() {
@@ -9,6 +10,7 @@ export default function WorkflowArtifact() {
     status?: string;
   }>();
   return (
+    <DesktopDetailFrame owner="workflow">
     <WorkflowArtifactScreen
       attemptId={attemptId ?? ""}
       index={index === undefined ? -1 : Number(index)}
@@ -16,5 +18,6 @@ export default function WorkflowArtifact() {
       version={version}
       status={status}
     />
+    </DesktopDetailFrame>
   );
 }

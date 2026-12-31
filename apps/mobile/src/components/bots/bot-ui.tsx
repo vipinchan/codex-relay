@@ -1,11 +1,12 @@
 import { isChineseAppLocale } from "@/lib/app-locale";
 import type { Bot } from "codex-relay/api-schema";
-import { router } from "expo-router";
+import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 
+import { useDesktopDetailInsets } from "@/components/chat/desktop-detail-insets";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Fonts } from "@/constants/theme";
@@ -61,10 +62,12 @@ export function BotPage({
   backLabel?: string;
   onBack?: () => void;
 }) {
+  const router = useDesktopPaneRouter();
   const theme = useTheme();
+  const embedded = useDesktopDetailInsets();
   return (
     <SafeAreaView
-      edges={["top", "bottom", "left", "right"]}
+      edges={embedded ? ["bottom"] : ["top", "bottom", "left", "right"]}
       style={[styles.page, { backgroundColor: theme.background }]}
     >
       <View style={[styles.header, { borderBottomColor: theme.backgroundSelected }]}>
