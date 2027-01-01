@@ -1,5 +1,7 @@
 # Codex Relay
 
+[Workflow 使用指南（中文）](docs/workflow-guide.zh-CN.md)
+
 <p align="center">
   <img src="./docs/readme-assets/icon.png" alt="Codex Relay app icon" width="96" />
 </p>

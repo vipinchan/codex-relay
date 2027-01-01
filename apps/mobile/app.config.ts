@@ -18,7 +18,7 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
   return {
     name: isolatedTest ? "Codex Relay Light Test" : "Codex Relay",
     slug: "codex-relay",
-    version: process.env.CODEX_RELAY_ANDROID_VERSION ?? "1.5.0",
+    version: process.env.CODEX_RELAY_ANDROID_VERSION ?? "1.6.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: isolatedTest ? "codex-relay-light-test" : "codex-relay",
@@ -114,6 +114,7 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
             "@hot-updater/expo",
             {
               channel:
+                process.env.EXPO_PUBLIC_CODEX_RELAY_ENABLE_OTA !== "1" ? "workflow-local" :
                 releaseChannel === "beta" || releaseChannel === "preview" ? "beta" : "production",
               publicKeyPath: "./keys/public-key.pem",
             },

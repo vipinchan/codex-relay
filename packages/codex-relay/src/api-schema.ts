@@ -55,6 +55,7 @@ export const VersionResponseSchema = z.object({
   service: z.literal("codex-relay-server"),
   packageName: z.literal("codex-relay"),
   packageVersion: z.string().min(1),
+  workflowProtocol: z.number().int().positive().optional(),
 });
 
 export const ThreadRunOptionsSchema = z.object({

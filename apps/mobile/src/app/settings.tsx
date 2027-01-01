@@ -1,7 +1,7 @@
 import { appText } from "@/lib/app-text";
 import { useTheme } from "@/hooks/use-theme";
 import { HotUpdater } from "@/lib/hot-updater-adapter";
-import { isMacLocalBuild } from "@/lib/build-platform";
+import { isRelayOtaEnabled } from "@/lib/build-platform";
 import { useSelector } from "@legendapp/state/react";
 import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
@@ -90,7 +90,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
   const [showHotUpdaterLogs, setShowHotUpdaterLogs] = useState(false);
   const hotUpdaterLogs = useHotUpdaterLogs();
   const [appUpdate, setAppUpdate] = useState<AppUpdateState>({
-    status: isMacLocalBuild ? "manual" : "checking",
+    status: !isRelayOtaEnabled ? "manual" : "checking",
     updateInfo: null,
   });
   const [pushNotificationPreferences, setPushNotificationPreferences] = useState(
@@ -117,7 +117,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     let isActive = true;
 
     async function checkForAppUpdate() {
-      if (isMacLocalBuild) return;
+      if (!isRelayOtaEnabled) return;
       try {
         const updateInfo = await HotUpdater.checkForUpdate({
           updateStrategy: "appVersion",
@@ -552,7 +552,7 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                 </View>
                 <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
                   {appText("版本", "Version")} {releaseVersionLabel}
-                  {appUpdate.status === "manual" ? appText(" · Mac 本地版本", " · local Mac build") : null}
+                  {appUpdate.status === "manual" ? appText(" · 本地版本", " · local build") : null}
                   {appUpdate.status === "checking" ? appText(" · 检查中", " · checking") : null}
                   {appUpdate.status === "current" ? appText(" · 已是最新版本", " · current") : null}
                   {appUpdate.status === "downloading" ? appText(" · 下载中", " · downloading") : null}
@@ -852,7 +852,7 @@ function settingsErrorMessage(error: unknown) {
 }
 
 function appliedHotUpdateBundleSuffix() {
-  if (isMacLocalBuild) return undefined;
+  if (!isRelayOtaEnabled) return undefined;
   try {
     const bundleId = HotUpdater.getBundleId();
     if (!bundleId || bundleId === HotUpdater.getMinBundleId()) {

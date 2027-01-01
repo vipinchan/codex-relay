@@ -25,7 +25,7 @@ import { Uniwind } from "uniwind";
 
 import { useComputerConnection } from "@/hooks/use-computer-connection";
 import { useTheme, useThemeMode, useThemeScheme } from "@/hooks/use-theme";
-import { isMacLocalBuild } from "@/lib/build-platform";
+import { isRelayOtaEnabled } from "@/lib/build-platform";
 import { computerChangeDestination } from "@/lib/computer-navigation";
 import {
   initializeComputerSessionState,
@@ -222,7 +222,7 @@ function TabLayout() {
   }, [fontsLoaded]);
 
   useEffect(() => {
-    if (isMacLocalBuild) return;
+    if (!isRelayOtaEnabled) return;
     const unsubscribeProgress = HotUpdater.addListener("onProgress", (event) => {
       addHotUpdaterLog("info", "OTA download progress", formatHotUpdaterProgress(event));
     });
@@ -437,7 +437,7 @@ const hotUpdaterApiKey =
     ? Constants.expoConfig.extra.hotUpdaterApiKey.trim()
     : undefined);
 
-if (!isMacLocalBuild && hotUpdaterBaseUrl) {
+if (isRelayOtaEnabled && hotUpdaterBaseUrl) {
   HotUpdater.init({
     insights: true,
     baseURL: hotUpdaterBaseUrl,

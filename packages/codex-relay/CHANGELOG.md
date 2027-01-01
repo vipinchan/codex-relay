@@ -1,5 +1,9 @@
 # codex-relay
 
+## 1.7.0
+
+- 新增普通模式 Workflow 模板、实例、Group、阶段及子任务接力、显式审核、成果版本及异常恢复。复用真实 Codex 会话；提供 workflowProtocol=1 能力标识。此 fork 本机分发，不通过上游 npm 发布。
+
 ## 1.6.0
 
 ### Minor Changes

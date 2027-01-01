@@ -49,9 +49,11 @@ jobs:
 
       - name: Publish npm package
         if: inputs.operation == 'publish'
+        # The fork must never publish the upstream package name.
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          test "$GITHUB_REPOSITORY" = "gronxb/codex-relay" || { echo "Use a separately authorized fork distribution channel"; exit 1; }
           test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
           pnpm release
 

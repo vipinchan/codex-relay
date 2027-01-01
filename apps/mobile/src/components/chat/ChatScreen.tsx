@@ -3133,7 +3133,7 @@ function scannerPairingFailureMessage(error: unknown) {
 }
 
 const invalidPairingQrAlertMessage =
-  "Run npx codex-relay@latest on your computer, then scan the QR shown there.";
+  "Run the installed codex-relay on your computer, then scan the QR shown there.";
 
 const pairingFailureAlertMessage =
   "Use the same Wi-Fi on your phone and computer. If that is not possible, turn on Tailscale on both devices and scan again.";

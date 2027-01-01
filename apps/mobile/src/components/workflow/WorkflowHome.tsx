@@ -18,6 +18,7 @@ import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useTheme } from "@/hooks/use-theme";
 import {
   getCodexRelayCacheIdentity,
+  getVersion,
   hasCodexRelaySession,
   listWorkflowRuns,
   listWorkflowTemplates,
@@ -94,17 +95,26 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
   const [templateFilter, setTemplateFilter] = useState<WorkflowTemplateFilter>("all");
   const [runFilter, setRunFilter] = useState<WorkflowRunFilter>(initialAttention ? "attention" : "all");
   const [view, setView] = useState<"list" | "board">("list");
-  const ops = useComputerOperations({ listWorkflowRuns, listWorkflowTemplates });
+  const ops = useComputerOperations({ listWorkflowRuns, listWorkflowTemplates, getVersion });
+  const version = useQuery({
+    queryKey: ["workflow-protocol", server],
+    queryFn: ops.getVersion,
+    enabled: paired,
+    retry: false,
+    staleTime: 0,
+  });
+  const workflowAvailable = paired && !version.error && version.data?.workflowProtocol === 1;
+  const incompatible = paired && !!version.data && !version.error && !workflowAvailable;
   const runs = useQuery({
     queryKey: ["workflow-runs", server],
     queryFn: ops.listWorkflowRuns,
-    enabled: paired && showPipeline && mode === "runs",
+    enabled: workflowAvailable && showPipeline && mode === "runs",
     refetchInterval: 3000,
   });
   const templates = useQuery({
     queryKey: ["workflow-templates", server],
     queryFn: ops.listWorkflowTemplates,
-    enabled: paired && showPipeline && mode === "templates",
+    enabled: workflowAvailable && showPipeline && mode === "templates",
   });
   const active = mode === "runs" ? runs : templates;
   useEffect(() => {
@@ -286,8 +296,22 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
             {botText("连接 Mac Relay 后可使用 Workflow", "Connect to Mac Relay to use Workflow")}
           </Text>
         ) : null}
-        {showPipeline && active.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
-        {showPipeline && active.error ? (
+        {paired && version.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
+        {paired && version.error ? (
+          <Pressable onPress={() => void version.refetch()}>
+            <Text style={{ color: theme.danger }}>{botText("无法核对 Relay 版本，点击重试", "Unable to verify Relay version. Tap to retry.")}</Text>
+          </Pressable>
+        ) : null}
+        {incompatible ? (
+          <View accessibilityRole="alert">
+            <Text style={{ color: theme.textSecondary }}>
+              {botText("当前电脑的 Relay 不支持此版 Workflow。请从本项目升级服务端；原有会话仍可使用。", "This Relay does not support this Workflow version. Upgrade the server from this project; existing conversations remain available.")}
+            </Text>
+            <Pressable onPress={() => void version.refetch()}><Text style={{ color: theme.accent }}>{botText("重新检查", "Check again")}</Text></Pressable>
+          </View>
+        ) : null}
+        {workflowAvailable && showPipeline && active.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
+        {workflowAvailable && showPipeline && active.error ? (
           <Pressable onPress={() => void active.refetch()}>
             <Text style={{ color: theme.danger }}>
               {botError(active.error)} · {botText("点击重试", "Tap to retry")}
@@ -350,7 +374,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
             ))}
           </View>
         ) : null}
-        {showPipeline && <>
+        {workflowAvailable && showPipeline && <>
         <View style={styles.section}>
           <WorkflowSectionHeading
             title={mode === "runs"
@@ -656,7 +680,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
           </Text>
         ) : null}
         </>}
-        {showGroups && (mode === "runs" ? (
+        {workflowAvailable && showGroups && (mode === "runs" ? (
           <WorkflowGroups paired={paired} term={term} collapsed={isCollapsed("group-runs")} onToggleCollapse={() => toggleSection("group-runs")} />
         ) : (
           <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} collapsed={isCollapsed("group-templates")} onToggleCollapse={() => toggleSection("group-templates")} />

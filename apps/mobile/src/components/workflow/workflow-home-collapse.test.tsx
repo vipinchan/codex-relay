@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: "",
   runFilter: "all",
+  workflowProtocol: 1 as number | undefined,
   actions: {} as Record<string, () => void>,
 }));
 vi.stubGlobal("React", React);
@@ -67,12 +68,13 @@ vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () =>
 vi.mock("@/lib/codex-relay-api", () => ({
   getCodexRelayCacheIdentity: () => "test",
   hasCodexRelaySession: () => true,
+  getVersion: vi.fn(),
   listWorkflowRuns: vi.fn(),
   listWorkflowTemplates: vi.fn(),
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data: queryKey[0] === "workflow-runs"
+    data: queryKey[0] === "workflow-protocol" ? { workflowProtocol: state.workflowProtocol } : queryKey[0] === "workflow-runs"
       ? [{ id: "r", name: "Alpha Pipeline Run", templateName: "Example", templateVersion: 1,
           workspacePath: "/fixture", stages: [], state: "completed" }]
       : [{ id: "t", name: "Alpha Pipeline Template", publishedVersion: 1, stages: [] }],
@@ -94,6 +96,7 @@ import { WorkflowHome } from "./WorkflowHome";
 const render = () => renderToStaticMarkup(<WorkflowHome />);
 
 beforeEach(() => {
+  state.workflowProtocol = 1;
   state.collapsed = new Set();
   state.mode = "runs";
   state.desktop = false;
@@ -186,4 +189,14 @@ it("places run counts under the Pipeline heading and never hides Group instances
   expect(html).not.toContain("Alpha Pipeline Run");
   expect(html).toContain("Completed 1");
   expect(html).toContain("Group runs visible");
+});
+
+it("does not offer Workflow mutations on an old or incompatible Relay", () => {
+  for (const incompatible of [undefined, 2]) {
+    state.workflowProtocol = incompatible;
+    const markup = render();
+    expect(markup).toContain("This Relay does not support this Workflow version");
+    expect(markup).not.toContain("Alpha Pipeline Run");
+    expect(markup).not.toContain("Group runs visible");
+  }
 });

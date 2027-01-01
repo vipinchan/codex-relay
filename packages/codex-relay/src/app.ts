@@ -895,6 +895,7 @@ export function createApp(options: AppOptions = {}) {
       service: "codex-relay-server",
       packageName: "codex-relay",
       packageVersion: relayPackage.version,
+      workflowProtocol: 1,
     });
 
     return secureJson(c, options.pairing, secureSessionsByTokenHash, response);

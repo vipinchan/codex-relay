@@ -237,6 +237,7 @@ describe("Codex Relay server routes", () => {
       service: "codex-relay-server",
       packageName: "codex-relay",
       packageVersion: relayPackage.version,
+      workflowProtocol: 1,
     });
   });
 

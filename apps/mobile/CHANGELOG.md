@@ -1,5 +1,9 @@
 # @codex-relay/mobile
 
+## 1.6.0
+
+- 新增 Workflow 入口、BOT 独立会话、Group/Pipeline 管理、共用会话及独立并行任务、文件预览与验收。旧 Relay 保留普通会话，Workflow 显示明确的版本提示；本地分发默认不启用上游 OTA。
+
 ## 1.4.0-ship.12
 
 ### Patch Changes
