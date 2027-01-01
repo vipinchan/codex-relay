@@ -23,6 +23,7 @@ import {
   listWorkflowTemplates,
 } from "@/lib/codex-relay-api";
 
+import { workflowStageProgressColor } from "./workflow-presentation";
 import { WorkflowGroups, WorkflowGroupTemplates } from "./WorkflowGroups";
 import {
   workflowMatchesFilter,
@@ -36,7 +37,7 @@ import {
 const labels: Record<string, [string, string]> = {
   draft: ["草稿", "Draft"],
   running: ["执行中", "Running"],
-  waiting_review: ["待审核", "Review"],
+  waiting_review: ["待验收", "Review"],
   waiting_collaboration: ["待协作 / 提交", "Awaiting collaboration"],
   waiting_manual: ["待人工提交", "Waiting for manual result"],
   waiting_script: ["待批准脚本", "Script approval required"],
@@ -126,12 +127,12 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
   const isCollapsed = (key: SectionKey) => !term && collapsedSections.has(key);
   const pipelineKey = mode === "runs" ? "pipeline-runs" : "pipeline-templates";
   const pipelineCollapsed = isCollapsed(pipelineKey);
-  const visibleRuns = (runs.data ?? []).filter(
-    (r) =>
-      [r.name, r.description ?? "", r.workspacePath].some((v) =>
-        v.toLocaleLowerCase().includes(term),
-      ) && workflowMatchesFilter(r.state, runFilter, workflowPendingReviewCount(r), !!r.archivedAt),
+  const matchingRuns = (runs.data ?? []).filter((r) =>
+    [r.name, r.description ?? "", r.workspacePath].some((v) => v.toLocaleLowerCase().includes(term)),
   );
+  const matchesRunFilter = (r: (typeof matchingRuns)[number], filter: WorkflowRunFilter) =>
+    workflowMatchesFilter(r.state, filter, workflowPendingReviewCount(r), !!r.archivedAt);
+  const visibleRuns = matchingRuns.filter((r) => matchesRunFilter(r,runFilter));
   const visibleTemplates = (templates.data ?? []).filter(
     (t) =>
       t.name.toLocaleLowerCase().includes(term) && workflowTemplateMatchesFilter(t, templateFilter),
@@ -211,19 +212,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
                 flex: 1,
                 height: 5,
                 borderRadius: 4,
-                backgroundColor:
-                  stage.state === "accepted"
-                    ? theme.successStrong
-                    : stage.state === "waiting_review" ||
-                        stage.state === "waiting_collaboration" ||
-                        stage.state === "waiting_manual" ||
-                        stage.state === "waiting_script"
-                      ? theme.warning
-                      : stage.state === "blocked" || stage.state === "failed"
-                        ? theme.danger
-                        : stage.state === "running"
-                          ? theme.accent
-                          : theme.borderStrong,
+                backgroundColor: workflowStageProgressColor(stage.state, theme),
               }}
             />
           ))}
@@ -361,48 +350,6 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
             ))}
           </View>
         ) : null}
-        {mode === "runs" && showPipeline ? (
-          <View style={styles.filters}>
-            {(
-              [
-                ["all", botText("全部", "All")],
-                ["running", botText("执行中", "Running")],
-                ["review", botText("待验收", "Review")],
-                ["attention", botText("待处理", "Needs action")],
-                ["paused", botText("已暂停", "Paused")],
-                ["blocked", botText("异常", "Exception")],
-                ["completed", botText("已完成", "Completed")],
-                ["cancelled", botText("已取消", "Cancelled")],
-                ["archived", botText("归档", "Archived")],
-              ] as const
-            ).map(([filter, label]) => {
-              return (
-                <Pressable
-                  key={filter}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: runFilter === filter }}
-                  onPress={() => setRunFilter(filter)}
-                  style={[
-                    styles.filter,
-                    {
-                      backgroundColor: runFilter === filter ? theme.accentMuted : "transparent",
-                      borderColor: runFilter === filter ? theme.accentBorder : theme.borderSubtle,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: runFilter === filter ? theme.accent : theme.textSecondary,
-                      fontSize: 13,
-                    }}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
         {showPipeline && <>
         <View style={styles.section}>
           <WorkflowSectionHeading
@@ -467,6 +414,50 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
             </Pressable>
           </View>
         </View>
+        {mode === "runs" && !pipelineCollapsed ? (
+          <View style={styles.filters}>
+            {(
+              [
+                ["all", botText("全部", "All")],
+                ["running", botText("执行中", "Running")],
+                ["review", botText("待验收", "Review")],
+                ["attention", botText("待处理", "Needs action")],
+                ["paused", botText("已暂停", "Paused")],
+                ["blocked", botText("异常", "Exception")],
+                ["completed", botText("已完成", "Completed")],
+                ["cancelled", botText("已取消", "Cancelled")],
+                ["archived", botText("归档", "Archived")],
+              ] as const
+            ).map(([filter, label]) => {
+              const count = matchingRuns.filter((r)=>matchesRunFilter(r,filter)).length;
+              return (
+                <Pressable
+                  key={filter}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} ${count}`}
+                  accessibilityState={{ selected: runFilter === filter }}
+                  onPress={() => setRunFilter(filter)}
+                  style={[
+                    styles.filter,
+                    {
+                      backgroundColor: runFilter === filter ? theme.accentMuted : "transparent",
+                      borderColor: runFilter === filter ? theme.accentBorder : theme.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: runFilter === filter ? theme.accent : theme.textSecondary,
+                      fontSize: 13,
+                    }}
+                  >
+                    {label} {count}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
         {!pipelineCollapsed && (mode === "runs" ? (
           view === "list" ? (
             desktop ? (
@@ -666,9 +657,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
         ) : null}
         </>}
         {showGroups && (mode === "runs" ? (
-          runFilter === "all" ? (
-            <WorkflowGroups paired={paired} term={term} collapsed={isCollapsed("group-runs")} onToggleCollapse={() => toggleSection("group-runs")} />
-          ) : null
+          <WorkflowGroups paired={paired} term={term} collapsed={isCollapsed("group-runs")} onToggleCollapse={() => toggleSection("group-runs")} />
         ) : (
           <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} collapsed={isCollapsed("group-templates")} onToggleCollapse={() => toggleSection("group-templates")} />
         ))}

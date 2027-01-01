@@ -40,3 +40,13 @@ it("reports early output file errors and permits normalized sibling paths", () =
   expect(workflowOutputPathIssue(["docs", "docs/a.md"])).toBe("overlap");
   expect(workflowOutputPathIssue(Array.from({ length: 31 }, (_, i) => "f" + i))).toBe("invalid");
 });
+
+it("lists only declared JSON manifests from eligible earlier stages", async () => {
+  const { workflowManifestOptions, workflowTaskModeConfig } = await import("./workflow-task-mode");
+  const stages = [{name:"G0",outputFiles:["requirements.md","pages.JSON","sample.png"]},{name:"G1",outputFiles:["notes.md"]},{name:"G2",outputFiles:["later.json"]}];
+  const options=workflowManifestOptions(stages,2);
+  expect(options).toEqual([{sourceStageIndex:0,manifestPath:"pages.JSON",label:"1. G0 / pages.JSON"}]);
+  expect(workflowTaskModeConfig("shared",options,undefined)).toEqual({sourceStageIndex:0,manifestPath:"pages.JSON",sessionMode:"shared",concurrencyLimit:1});
+  expect(workflowTaskModeConfig("independent",options,undefined)?.concurrencyLimit).toBe(2);
+  expect(workflowTaskModeConfig("single",options,undefined)).toBeUndefined();
+});

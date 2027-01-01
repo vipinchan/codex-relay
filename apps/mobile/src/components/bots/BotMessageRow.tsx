@@ -25,12 +25,14 @@ export function BotMessageRow({
   markdownStyle,
   isActiveReply,
   isSource,
+  onOpenMember,
 }: {
   message: BotMessage;
   bot?: Bot;
   markdownStyle: MarkdownStyle;
   isActiveReply: boolean;
   isSource: boolean;
+  onOpenMember?: () => void;
 }) {
   const [showModelInfo, setShowModelInfo] = useState(false);
   const theme = useTheme();
@@ -44,6 +46,8 @@ export function BotMessageRow({
   const user = message.sender === "user";
   const status = message.sender === "status";
   const runtime = message.runtime;
+  const Avatar = onOpenMember ? Pressable : View;
+  const senderName = bot?.name ?? runtime?.botName ?? "BOT";
   return (
     <View
       style={[
@@ -53,11 +57,19 @@ export function BotMessageRow({
       ]}
     >
       {!user && !status ? (
-        <View style={[styles.senderAvatar, { backgroundColor: bot?.color ?? theme.accent }]}>
+        <Avatar
+          {...(onOpenMember ? {
+            accessibilityRole: "button" as const,
+            accessibilityLabel: tr(`进入 ${senderName} 的会话`, `Open ${senderName}'s session`),
+            onPress: onOpenMember,
+            hitSlop: 6,
+          } : {})}
+          style={[styles.senderAvatar, { backgroundColor: bot?.color ?? theme.accent }]}
+        >
           <Text style={styles.senderInitial}>
             {(bot?.name ?? runtime?.botName ?? "B").slice(0, 1).toUpperCase()}
           </Text>
-        </View>
+        </Avatar>
       ) : null}
       <View style={styles.messageContent}>
         {!user && !status ? (

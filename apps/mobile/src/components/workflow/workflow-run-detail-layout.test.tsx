@@ -218,3 +218,179 @@ it("never opens live approval controls when following an old attempt link", () =
   expect(html).not.toContain("Approve task");
   expect(html).not.toContain("P01.png");
 });
+
+it("shows a shared stage conversation once and preserves individual task review", () => {
+  const stage: any = state.run.stages[1];
+  const old = structuredClone(stage);
+  try {
+    stage.fanout = {
+      sourceStageIndex: 0,
+      manifestPath: "pages.json",
+      concurrencyLimit: 1,
+      sessionMode: "shared",
+    };
+    stage.conversationId = "shared";
+    stage.tasks[0].conversationId = "shared";
+    stage.tasks[1].conversationId = null;
+    stage.tasks[1].state = "pending";
+    const initial = render();
+    expect(initial).toContain("Shared-session tasks");
+    expect(initial).toContain("View stage session");
+    expect(initial).not.toContain("View task session");
+    state.actions["P01 · Cover"]!();
+    const detail = render();
+    expect(detail).toContain("Open stage session");
+    expect(detail).toContain("Return to collaboration");
+    expect(detail).toContain("Approve task");
+    expect(detail).not.toContain("P02.png");
+  } finally {
+    Object.assign(stage, old);
+    delete stage.fanout;
+    delete stage.conversationId;
+  }
+});
+
+it("exposes exact blocked stage recovery above artifacts without requiring the review tab", () => {
+  const stage: any = state.run.stages[1];
+  const old = structuredClone(stage),
+    originalState = state.run.state;
+  try {
+    state.run.state = "blocked";
+    stage.state = "blocked";
+    stage.tasks = undefined;
+    stage.conversationId = "c";
+    stage.attempt = {
+      id: "blocked-a",
+      phase: "blocked",
+      threadId: "native-thread",
+      turnId: "native-turn",
+      reason: "Time out",
+      executorKind: "agent",
+      artifacts: [],
+    };
+    const html = render();
+    expect(html).toContain("Reconcile original Codex Turn");
+    expect(html).not.toContain("Resume revision");
+    expect(state.actions["Acceptance"]).toBeUndefined();
+    expect((render().match(/Reconcile original Codex Turn/g) ?? []).length).toBe(1);
+  } finally {
+    Object.assign(stage, old);
+    delete stage.attempt;
+    delete stage.conversationId;
+    state.run.state = originalState;
+  }
+});
+
+it("keeps current deliverables visible, folds upstream evidence and required outputs, and separates acceptance and history", () => {
+  const stage: any = state.run.stages[2],
+    upstream: any = state.run.stages[0];
+  const oldStage = structuredClone(stage),
+    oldUpstream = structuredClone(upstream),
+    oldState = state.run.state;
+  try {
+    state.width = 390;
+    state.run.state = "blocked";
+    upstream.attempt = {
+      id: "a0",
+      ordinal: 1,
+      phase: "terminal",
+      artifacts: [{ path: "requirements.md", size: 100 }],
+    };
+    Object.assign(stage, {
+      state: "failed",
+      instructions: "Package deliverables",
+      inputRefs: [{ sourceStageIndex: 0 }, { sourceStageIndex: 0, path: "requirements.md" }],
+      outputFiles: ["report.pptx", "report.pdf"],
+      attempt: {
+        id: "a5",
+        ordinal: 2,
+        executorKind: "agent",
+        reason: "Turn failed or required output was unavailable",
+        artifacts: [{ path: "actual.pdf", size: 200 }],
+      },
+    });
+    const props = { focusedStageId: "g5" };
+    let html = render(props);
+    expect(html).toContain("Stage deliverables");
+    expect(html).toContain("actual.pdf");
+    expect(html).toContain("Stage inputs · 1 files");
+    expect(html).not.toContain("requirements.md");
+    expect(html).not.toContain("report.pptx");
+    expect(html).toContain("Execution failed or required deliverables were unavailable.");
+    expect(html).not.toContain("Turn failed or required output was unavailable");
+    expect(html).toContain("Retry stage");
+    expect(html).toContain("Acceptance method");
+    expect(state.actions["Acceptance"]).toBeUndefined();
+    expect(html).toContain("View history");
+    state.actions["Stage inputs · 1 files"]!();
+    html = render(props);
+    expect(html).toContain("requirements.md");
+    expect(state.actions["Preview artifact requirements.md"]).toBeDefined();
+    state.actions["Stage instructions"]!();
+    html = render(props);
+    expect(html).toContain("Required output files");
+    expect(html).toContain("report.pptx");
+    expect(html).toContain("actual.pdf");
+    state.actions["Stage progress · 1/3"]!();
+    html = render(props);
+    expect((html.match(/Stage progress/g) ?? []).length).toBe(1);
+    expect(html).toContain("G0 requirements");
+  } finally {
+    Object.keys(stage).forEach((k) => delete stage[k]);
+    Object.assign(stage, oldStage);
+    Object.keys(upstream).forEach((k) => delete upstream[k]);
+    Object.assign(upstream, oldUpstream);
+    state.run.state = oldState;
+  }
+});
+
+it("only expands the acceptance row when there is a real criterion or record", () => {
+  const stage: any = state.run.stages[0];
+  const old = structuredClone(stage);
+  try {
+    Object.assign(stage, {
+      requireApproval: true,
+      reviewer: { criteria: "Check real source evidence" },
+    });
+    state.width = 390;
+    const props = { focusedStageId: "g0" };
+    expect(render(props)).not.toContain("Check real source evidence");
+    expect(state.actions["Acceptance"]).toBeDefined();
+    state.actions["Acceptance"]!();
+    expect(render(props)).toContain("Check real source evidence");
+  } finally {
+    Object.keys(stage).forEach((k) => delete stage[k]);
+    Object.assign(stage, old);
+  }
+});
+
+it("puts real review candidate files before explicit approval, and only opens rejection reasons on demand", () => {
+  const stage: any = state.run.stages[2];
+  const old = structuredClone(stage),
+    oldState = state.run.state;
+  try {
+    state.width = 390;
+    state.run.state = "waiting_review";
+    Object.assign(stage, {
+      state: "waiting_review",
+      requireApproval: true,
+      attempt: {
+        id: "review1",
+        ordinal: 1,
+        phase: "terminal",
+        resultDigest: "digest",
+        artifacts: [{ path: "candidate.pdf", size: 100 }],
+      },
+    });
+    const props = { focusedStageId: "g5" };
+    const html = render(props);
+    expect(html.indexOf("candidate.pdf")).toBeLessThan(html.indexOf("Approve and advance"));
+    expect(html).not.toContain("Review feedback");
+    state.actions["Reject for revision"]!();
+    expect(render(props)).toContain("Confirm rejection");
+  } finally {
+    Object.keys(stage).forEach((k) => delete stage[k]);
+    Object.assign(stage, old);
+    state.run.state = oldState;
+  }
+});

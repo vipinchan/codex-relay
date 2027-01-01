@@ -2591,6 +2591,7 @@ export const WorkflowLightStageDefinitionSchema = z
         sourceStageIndex: z.number().int().min(0).max(29),
         manifestPath: ArtifactRelativePathSchema,
         concurrencyLimit: z.number().int().min(1).max(4),
+        sessionMode: z.enum(["shared", "independent"]).optional(),
       })
       .strict()
       .optional(),
@@ -2831,6 +2832,7 @@ export const WorkflowPreflightResponseSchema = WorkflowPreflightRequestSchema.ex
           sourceStageIndex: z.number().int(),
           manifestPath: ArtifactRelativePathSchema,
           concurrencyLimit: z.number().int(),
+          sessionMode: z.enum(["shared", "independent"]).optional(),
         })
         .optional(),
     }),
@@ -2861,6 +2863,7 @@ export const WorkflowLightTaskRunSchema = z.object({
     "reviewing",
     "waiting_manual",
     "waiting_script",
+    "waiting_collaboration",
     "waiting_review",
     "accepted",
     "rejected",

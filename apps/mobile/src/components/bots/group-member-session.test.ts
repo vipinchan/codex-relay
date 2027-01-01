@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { BotMessage } from "codex-relay/api-schema";
-import { groupMemberMessages, groupMemberReturnAction } from "./group-member-session";
+import { groupMemberMessages, groupMemberReturnAction, groupMemberAvatarRoute } from "./group-member-session";
 it("projects only replies on the exact native member thread and their original user turns", () => {
   const base = {
     conversationId: "g",
@@ -39,4 +39,15 @@ it("returns to the existing group if opened from its member list; otherwise repl
   expect(groupMemberReturnAction(true, true)).toBe("back");
   expect(groupMemberReturnAction(true, false)).toBe("replace");
   expect(groupMemberReturnAction(false, true)).toBe("replace");
+});
+
+it("routes a reply avatar to the exact original group member thread", () => {
+  const message = { conversationId: "g", sender: "bot", botId: "b", runtime: { threadId: "old" } } as BotMessage;
+  expect(groupMemberAvatarRoute(message)).toEqual({
+    pathname: "/bot-chat/[conversationId]",
+    params: { conversationId: "g", memberBotId: "b", memberThreadId: "old", fromGroup: "1" },
+  });
+  expect(groupMemberAvatarRoute({...message, runtime: undefined})).toBeUndefined();
+  expect(groupMemberAvatarRoute({...message, sender: "user"})).toBeUndefined();
+  expect(groupMemberAvatarRoute({...message, botId: null})).toBeUndefined();
 });

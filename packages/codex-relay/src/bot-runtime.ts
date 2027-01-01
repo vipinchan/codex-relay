@@ -40,6 +40,13 @@ type WorkflowLifecycle = {
   settled: () => Promise<void>;
 };
 
+// Workflow lifecycle already owns explicit cancellation and native receipt
+// reconciliation. Do not terminate a healthy managed Turn by a wall-clock
+// deadline inherited from standalone BOT conversations.
+export function shouldInterruptTimedOutBot(elapsedMs: number, workflowManaged: boolean): boolean {
+  return !workflowManaged && elapsedMs > 10 * 60_000;
+}
+
 export function turnState(turn: AppServerTurn): string {
   const status = turn.status;
   return typeof status === "string"
@@ -610,7 +617,7 @@ export function createBotRuntime(
         if ((await store.getMessage(reply.id))?.status !== "running") return;
         const state = turnState(current);
         if (state === "completed" || state === "failed" || state === "interrupted") break;
-        if (Date.now() - startedAt > 10 * 60_000) {
+        if (shouldInterruptTimedOutBot(Date.now() - startedAt, !!workflow)) {
           await appServer.interruptTurn({ threadId: savedThread.threadId, turnId: turn.id });
           throw new Error("BOT run timed out after 10 minutes.");
         }

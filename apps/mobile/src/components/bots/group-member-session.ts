@@ -17,3 +17,17 @@ export function groupMemberMessages(messages: BotMessage[], botId: string, threa
 export function groupMemberReturnAction(fromGroup: boolean, canGoBack: boolean) {
   return fromGroup && canGoBack ? "back" : "replace";
 }
+
+/** Open the real thread that produced this reply, never invent or substitute a session. */
+export function groupMemberAvatarRoute(message: BotMessage) {
+  if (message.sender !== "bot" || !message.botId || !message.runtime?.threadId) return undefined;
+  return {
+    pathname: "/bot-chat/[conversationId]" as const,
+    params: {
+      conversationId: message.conversationId,
+      memberBotId: message.botId,
+      memberThreadId: message.runtime.threadId,
+      fromGroup: "1",
+    },
+  };
+}

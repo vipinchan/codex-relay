@@ -138,3 +138,13 @@ export function workflowStageNextAction(state: string): [string, string] {
   };
   return actions[state] ?? ["等待工作流状态更新。", "Wait for the workflow to update."];
 }
+
+/** Progress represents accepted stages, not the transient execution state. */
+export function workflowStageProgressColor(
+  state: string,
+  theme: { successStrong: string; dangerStrong: string; borderStrong: string },
+) {
+  if (state === "accepted") return theme.successStrong;
+  if (["failed", "blocked", "rejected"].includes(state)) return theme.dangerStrong;
+  return theme.borderStrong;
+}

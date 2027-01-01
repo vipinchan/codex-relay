@@ -32,7 +32,7 @@ import {
 import { shouldShowDesktopNavigation } from "@/components/chat/workspace-layout";
 import { StyleSheet } from "react-native-unistyles";
 import { Icon } from "@/components/ui/icon";
-import { formatArtifactSize, formatWorkflowEvent, artifactViewKind } from "./workflow-presentation";
+import { formatArtifactSize, formatWorkflowEvent, artifactViewKind, workflowStageProgressColor } from "./workflow-presentation";
 import {
   BotPage,
   BotPreviewTabs,
@@ -68,10 +68,10 @@ const stageLabels: Record<string, [string, string]> = {
   cancel_requested: ["取消中", "Cancelling"],
   running: ["执行中", "Running"],
   reviewing: ["Reviewer 审核中", "Reviewer running"],
-  waiting_collaboration: ["待协作 / 提交", "Awaiting collaboration"],
+  waiting_collaboration: ["待协作", "Awaiting collaboration"],
   waiting_manual: ["待人工提交", "Waiting for manual result"],
   waiting_script: ["待批准脚本", "Script approval required"],
-  waiting_review: ["待审核", "Review"],
+  waiting_review: ["待验收", "Review"],
   accepted: ["已通过", "Accepted"],
   rejected: ["待返工", "Rejected"],
   blocked: ["待核对", "Blocked"],
@@ -133,17 +133,18 @@ export function WorkflowRunDetail({
   const [instanceTab, setInstanceTab] = useState<"settings" | "files" | "history">("settings");
   const [stagesOpen, setStagesOpen] = useState(false);
   const [filePreview, setFilePreview] = useState<RunFilePreview>();
-  const [stageTab, setStageTab] = useState<"artifacts" | "review" | "logs">(
-    focusedAttemptId ? "logs" : "artifacts"
-  );
+  const [reviewOpen, setReviewOpen] = useState(!!focusedReview);
+  const [inputsOpen, setInputsOpen] = useState(false);
   const selectStage = (stageId?: string) => {
     setSelectedStageId(stageId);
     setSelectedTaskId(undefined);
     setLinkedAttemptId(undefined);
     setStagesOpen(false);
-    setStageTab("artifacts");
+    setReviewOpen(false);
+    setInputsOpen(false);
     setFilePreview(undefined);
     setReason("");
+    setRejectOpen(false);
     setManualText("");
     setUploadSelection(null);
     setRevisionPlan(null);
@@ -165,15 +166,16 @@ export function WorkflowRunDetail({
       !owner.attempt.decision &&
       !owner.attempt.supersededAt
     )
-      setStageTab("review");
+      setReviewOpen(true);
   }, [run, focusedReview, focusedAttemptId, focusedStageId, focusedTaskId]);
   const showStage = (tab: "artifacts" | "review" | "logs") =>
     !selectedTask &&
     (!stageSelection?.tasks?.length || !!stageSelection.attempt || tab === "logs") &&
-    stageTab === tab;
+    (tab !== "review" || reviewOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
   const manageOpen = instanceOpen && instanceTab === "settings";
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -210,7 +212,7 @@ export function WorkflowRunDetail({
       botText("取消工作流？", "Cancel workflow?"),
       botText(
         "取消后不再接力，已完成历史仍保留。",
-        "No further stages will start. Completed history is retained."
+        "No further stages will start. Completed history is retained.",
       ),
       [
         { text: botText("返回", "Back"), style: "cancel" },
@@ -219,7 +221,7 @@ export function WorkflowRunDetail({
           style: "destructive",
           onPress: () => void perform(() => ops.controlWorkflowRun(id, "cancel", run.revision)),
         },
-      ]
+      ],
     );
   }
   const openInstance = () => {
@@ -245,7 +247,7 @@ export function WorkflowRunDetail({
           [
             { text: botText("继续编辑", "Keep editing"), style: "cancel" },
             { text: botText("放弃修改", "Discard"), style: "destructive", onPress: close },
-          ]
+          ],
         );
       } else close();
     } else if (selectedTask || historyOnly) {
@@ -265,8 +267,8 @@ export function WorkflowRunDetail({
           instanceOpen
             ? botText("实例详情", "Instance details")
             : selectedTask
-            ? selectedTask.key + " · " + selectedTask.name
-            : run?.name ?? "Pipeline"
+              ? selectedTask.key + " · " + selectedTask.name
+              : (run?.name ?? "Pipeline")
         }
         onTitlePress={!instanceOpen && !selectedTask && run ? openInstance : undefined}
         onBack={back}
@@ -349,9 +351,9 @@ export function WorkflowRunDetail({
                       color:
                         stage.state === "accepted"
                           ? theme.success
-                          : stage.state === "blocked" || stage.state === "failed"
-                          ? theme.danger
-                          : theme.textSecondary,
+                          : ["blocked", "failed", "rejected"].includes(stage.state)
+                            ? theme.danger
+                            : theme.textSecondary,
                     }}
                   >
                     {stageLabels[stage.state] ? botText(...stageLabels[stage.state]) : stage.state}
@@ -382,12 +384,7 @@ export function WorkflowRunDetail({
                             flex: 1,
                             height: 5,
                             borderRadius: 3,
-                            backgroundColor:
-                              st.state === "accepted"
-                                ? theme.successStrong
-                                : st.id === stageSelection?.id
-                                ? theme.accent
-                                : theme.borderStrong,
+                            backgroundColor: workflowStageProgressColor(st.state, theme),
                           }}
                         />
                       ))}
@@ -405,19 +402,18 @@ export function WorkflowRunDetail({
                     />
                     {!desktop && stagesOpen ? (
                       <>
-                        <Text style={styles.heading}>{botText("阶段进度", "Stage progress")}</Text>
                         {run.stages.map((stage, index) => (
                           <BotRow
                             key={stage.id}
                             compact
-                            title={index + 1 + ". " + stage.name}
+                            title={stage.name}
                             subtitle={[
                               stage.producerConfig?.name,
                               stage.executorKind === "manual"
                                 ? botText("人工", "Manual")
                                 : stage.executorKind === "script"
-                                ? botText("脚本", "Script")
-                                : botText("BOT 执行", "BOT execution"),
+                                  ? botText("脚本", "Script")
+                                  : botText("BOT 执行", "BOT execution"),
                               stage.attempt ? "v" + stage.attempt.ordinal : undefined,
                             ]
                               .filter(Boolean)
@@ -440,12 +436,12 @@ export function WorkflowRunDetail({
                                       stage.state === "accepted"
                                         ? theme.success
                                         : stage.state === "blocked" ||
-                                          stage.state === "failed" ||
-                                          stage.state === "rejected"
-                                        ? theme.danger
-                                        : stage.state === "pending" || stage.state === "cancelled"
-                                        ? theme.textSecondary
-                                        : theme.accent,
+                                            stage.state === "failed" ||
+                                            stage.state === "rejected"
+                                          ? theme.danger
+                                          : stage.state === "pending" || stage.state === "cancelled"
+                                            ? theme.textSecondary
+                                            : theme.accent,
                                   }}
                                 >
                                   {stageLabels[stage.state]
@@ -470,16 +466,22 @@ export function WorkflowRunDetail({
                                   backgroundColor:
                                     stage.state === "accepted"
                                       ? theme.successSoft
-                                      : stage.state === "pending" || stage.state === "cancelled"
-                                      ? theme.backgroundSelected
-                                      : theme.accentSoft,
+                                      : ["failed", "blocked", "rejected"].includes(stage.state)
+                                        ? theme.dangerSoft
+                                        : stage.state === "pending" || stage.state === "cancelled"
+                                          ? theme.backgroundSelected
+                                          : theme.accentSoft,
                                 }}
                               >
                                 <Text
                                   style={{
                                     fontWeight: "600",
                                     color:
-                                      stage.state === "accepted" ? theme.success : theme.accent,
+                                      stage.state === "accepted"
+                                        ? theme.success
+                                        : ["failed", "blocked", "rejected"].includes(stage.state)
+                                          ? theme.danger
+                                          : theme.accent,
                                   }}
                                 >
                                   {stage.state === "accepted" ? "✓" : index + 1}
@@ -529,18 +531,57 @@ export function WorkflowRunDetail({
                   !historyOnly &&
                   stageSelection &&
                   ((stage: WorkflowLightRun["stages"][number]) => (
-                    <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+                    <View style={styles.stageSection}>
                       <Text style={{ fontSize: 12, fontWeight: "600", color: theme.textSecondary }}>
-                        {stage.id === run.stages.find((s) => s.state !== "accepted")?.id
-                          ? botText("当前节点", "Current stage")
-                          : botText("所选节点", "Selected stage")}
+                        {stage.id === currentWorkflowStage(run.stages)?.id
+                          ? botText("当前阶段", "Current stage")
+                          : botText("所选阶段", "Selected stage")}
                       </Text>
-                      <Text style={styles.heading}>
-                        {stage.name} ·{" "}
-                        {stageLabels[stage.state]
-                          ? botText(...stageLabels[stage.state])
-                          : stage.state}
-                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <Text style={[styles.heading, { flex: 1 }]}>{stage.name}</Text>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "600",
+                            color:
+                              stage.state === "accepted"
+                                ? theme.success
+                                : ["failed", "blocked", "rejected"].includes(stage.state)
+                                  ? theme.danger
+                                  : stage.state === "pending" || stage.state === "cancelled"
+                                    ? theme.textSecondary
+                                    : theme.accent,
+                          }}
+                        >
+                          {stageLabels[stage.state]
+                            ? botText(...stageLabels[stage.state])
+                            : stage.state}
+                        </Text>
+                      </View>
+                      {stage.producerConfig?.name ? (
+                        <Text style={{ fontSize: 13, color: theme.textSecondary }}>
+                          {stage.producerConfig.name}
+                        </Text>
+                      ) : null}
+                      {["failed", "blocked", "rejected"].includes(stage.state) &&
+                      (stage.blockReason || stage.attempt?.reason) ? (
+                        <View style={{ gap: 4 }}>
+                          <Text style={{ color: theme.danger, fontSize: 13 }}>
+                            {workflowFailureMessage(
+                              stage.blockReason || stage.attempt?.reason || "",
+                              stage.state,
+                            )}
+                          </Text>
+                          <WorkflowTechnicalDetails>
+                            <Text selectable>
+                              {[stage.blockReason, stage.attempt?.reason]
+                                .filter(Boolean)
+                                .filter((v, i, a) => a.indexOf(v) === i)
+                                .join("\n")}
+                            </Text>
+                          </WorkflowTechnicalDetails>
+                        </View>
+                      ) : null}
 
                       {!!stage.pendingQuestions?.length && (
                         <View style={{ gap: 6 }}>
@@ -553,122 +594,88 @@ export function WorkflowRunDetail({
                         </View>
                       )}
 
-                      {!!stageArtifactCount(stage) && (
+                      {stage.tasks?.length && !!stageArtifactCount(stage) ? (
                         <Text style={{ fontSize: 13, color: theme.textSecondary }}>
                           {stageArtifactCount(stage)} {botText("份产物", "files")}
                         </Text>
-                      )}
-                      {stage.attempt?.artifacts?.length ? (
-                        <View style={{ gap: 4 }}>
-                          {stage.attempt.artifacts.map((f, i) => (
-                            <ArtifactPreview
-                              key={f.path}
-                              attemptId={stage.attempt!.id}
-                              attempt={stage.attempt!}
-                              stage={stage.name}
-                              index={i}
-                              path={f.path}
-                              size={f.size}
-                            />
-                          ))}
-                        </View>
                       ) : null}
-                      {stage.conversationId && (
-                        <BotRow
-                          compact
-                          title={
-                            stage.state === "waiting_collaboration"
-                              ? botText("继续阶段对话", "Continue stage conversation")
-                              : botText("查看节点会话", "View stage session")
-                          }
-                          onPress={() =>
-                            router.push({
-                              pathname: "/bot-chat/[conversationId]",
-                              params: {
-                                conversationId: stage.conversationId!,
-                                fromWorkflowRunId: id,
-                              },
-                            })
-                          }
-                        />
-                      )}
-                      <>
-                        {["waiting_review", "paused"].includes(run.state) &&
-                        stage.state === "waiting_review" &&
-                        stage.attempt?.resultDigest ? (
-                          <>
-                            <TextInput
-                              accessibilityLabel="审核意见"
-                              placeholder={botText(
-                                "驳回意见（返工必填）",
-                                "Reason required for rejection"
-                              )}
-                              value={reason}
-                              onChangeText={setReason}
-                              style={[
-                                styles.input,
-                                { color: theme.text, backgroundColor: theme.background },
-                              ]}
-                            />
-                            <BotPrimaryButton
-                              label={botText("通过并接力", "Approve and advance")}
-                              disabled={busy}
-                              onPress={() =>
-                                void perform(async () => {
-                                  await ops.decideWorkflowRun(id, {
-                                    expectedRevision: run.revision,
-                                    attemptId: stage.attempt!.id,
-                                    resultDigest: stage.attempt!.resultDigest!,
-                                    decision: "approve",
-                                  });
-                                  setSelectedStageId(undefined);
-                                  setLinkedAttemptId(undefined);
-                                  setFilePreview(undefined);
-                                  scroll.current?.scrollTo({ y: 0, animated: false });
-                                })
-                              }
-                            />
-                            <BotRow
-                              title={botText("驳回返工", "Reject for revision")}
-                              disabled={busy || !reason.trim()}
-                              onPress={() =>
-                                void perform(() =>
-                                  ops.decideWorkflowRun(id, {
-                                    expectedRevision: run.revision,
-                                    attemptId: stage.attempt!.id,
-                                    resultDigest: stage.attempt!.resultDigest!,
-                                    decision: "reject",
-                                    reason: reason.trim(),
-                                  })
-                                )
-                              }
-                            />
-                          </>
-                        ) : null}
-                        {run.state === "waiting_review" &&
-                        stage.state === "waiting_review" &&
-                        stage.attempt?.executorKind === "agent" &&
-                        stage.conversationId ? (
-                          <BotRow
-                            title={botText("返回协作", "Return to collaboration")}
-                            disabled={busy}
+                      {stage.conversationId ? (
+                        stage.state === "waiting_collaboration" &&
+                        run.state === "waiting_collaboration" ? (
+                          <BotPrimaryButton
+                            label={botText("继续阶段对话", "Continue stage conversation")}
                             onPress={() =>
-                              void perform(async () => {
-                                await ops.controlWorkflowRun(
-                                  id,
-                                  "return-collaboration",
-                                  run.revision
-                                );
-                                scroll.current?.scrollTo({ y: 0, animated: false });
+                              router.push({
+                                pathname: "/bot-chat/[conversationId]",
+                                params: {
+                                  conversationId: stage.conversationId!,
+                                  fromWorkflowRunId: id,
+                                },
                               })
                             }
                           />
+                        ) : (
+                          <StageActionRow
+                            title={
+                              stage.state === "waiting_collaboration"
+                                ? botText("继续阶段对话", "Continue stage conversation")
+                                : botText("查看节点会话", "View stage session")
+                            }
+                            onPress={() =>
+                              router.push({
+                                pathname: "/bot-chat/[conversationId]",
+                                params: {
+                                  conversationId: stage.conversationId!,
+                                  fromWorkflowRunId: id,
+                                },
+                              })
+                            }
+                          />
+                        )
+                      ) : null}
+                      <>
+                        {stage.state === "blocked" &&
+                        !stage.tasks?.length &&
+                        ["blocked", "cancel_requested"].includes(run.state) ? (
+                          <>
+                            {(
+                              stage.attempt?.review?.phase === "blocked"
+                                ? stage.attempt.review.threadId && stage.attempt.review.turnId
+                                : stage.attempt?.phase === "blocked" &&
+                                  stage.attempt.threadId &&
+                                  stage.attempt.turnId
+                            ) ? (
+                              <BotPrimaryButton
+                                disabled={busy}
+                                label={botText(
+                                  "核对原 Codex Turn",
+                                  "Reconcile original Codex Turn",
+                                )}
+                                onPress={() =>
+                                  void perform(() =>
+                                    ops.controlWorkflowRun(id, "reconcile", run.revision),
+                                  )
+                                }
+                              />
+                            ) : (
+                              <Text style={{ color: theme.danger }}>
+                                {botText(
+                                  "原执行回执缺失，禁止直接重试。",
+                                  "Original execution receipt is missing; retry is disabled.",
+                                )}
+                              </Text>
+                            )}
+                          </>
                         ) : null}
                         {run.state === "blocked" &&
                         ["rejected", "failed"].includes(stage.state) &&
                         stage.attempt?.executorKind !== "aggregate" ? (
                           <BotPrimaryButton
-                            label={botText("根据意见返工", "Resume revision")}
+                            label={
+                              stage.state === "failed"
+                                ? botText("重新执行本阶段", "Retry stage")
+                                : botText("根据意见返工", "Resume revision")
+                            }
                             disabled={busy}
                             onPress={() =>
                               void perform(() => ops.controlWorkflowRun(id, "retry", run.revision))
@@ -685,10 +692,10 @@ export function WorkflowRunDetail({
                           "paused",
                           "blocked",
                         ].includes(run.state) ? (
-                          <BotRow
+                          <StageActionRow
                             title={botText(
                               "修订本阶段，查看影响",
-                              "Revise stage and preview impact"
+                              "Revise stage and preview impact",
                             )}
                             disabled={busy}
                             onPress={() =>
@@ -704,12 +711,13 @@ export function WorkflowRunDetail({
                             <Text style={styles.heading}>
                               {botText(
                                 "影响范围（旧成果保留，仅失效）",
-                                "Impact (prior results retained but superseded)"
+                                "Impact (prior results retained but superseded)",
                               )}
                             </Text>
                             {revisionPlan.affected.map((a) => (
                               <Text key={a.stageId}>
-                                {a.position + 1}. {a.name} · {a.state}
+                                {a.name} ·{" "}
+                                {stageLabels[a.state] ? botText(...stageLabels[a.state]) : a.state}
                               </Text>
                             ))}
                             <TextInput
@@ -719,7 +727,7 @@ export function WorkflowRunDetail({
                               multiline
                               placeholder={botText(
                                 "输入新的明确要求",
-                                "Enter the revised requirements"
+                                "Enter the revised requirements",
                               )}
                               style={[
                                 styles.input,
@@ -729,7 +737,7 @@ export function WorkflowRunDetail({
                             <BotPrimaryButton
                               label={botText(
                                 "确认失效并重新执行",
-                                "Confirm invalidation and rerun"
+                                "Confirm invalidation and rerun",
                               )}
                               disabled={
                                 busy ||
@@ -828,7 +836,7 @@ export function WorkflowRunDetail({
                         }
                         subtitle={botText(
                           "正在执行的 Turn 由 Codex 停止",
-                          "Codex interrupts the active Turn"
+                          "Codex interrupts the active Turn",
                         )}
                         onPress={confirmCancel}
                       />
@@ -877,7 +885,7 @@ export function WorkflowRunDetail({
                                   expectedRevision: run.revision,
                                   name: editName,
                                   description: editDescription,
-                                })
+                                }),
                               )
                             }
                           />
@@ -911,11 +919,11 @@ export function WorkflowRunDetail({
                                 run.archivedAt
                                   ? botText(
                                       "恢复到实例列表，历史成果不变。",
-                                      "Return to the instance list; history and artifacts are unchanged."
+                                      "Return to the instance list; history and artifacts are unchanged.",
                                     )
                                   : botText(
                                       "归档仅隐藏已结束实例，保留所有成果和审批历史，可再次恢复。",
-                                      "Archiving hides the terminal instance, preserves artifacts and approvals, and is reversible."
+                                      "Archiving hides the terminal instance, preserves artifacts and approvals, and is reversible.",
                                     ),
                                 [
                                   { text: botText("取消", "Cancel"), style: "cancel" },
@@ -926,10 +934,10 @@ export function WorkflowRunDetail({
                                         ops.setWorkflowRunArchived(id, {
                                           expectedRevision: run.revision,
                                           archive: !run.archivedAt,
-                                        })
+                                        }),
                                       ),
                                   },
-                                ]
+                                ],
                               )
                             }
                           />
@@ -968,7 +976,7 @@ export function WorkflowRunDetail({
                                   {b.reasoningEffort ?? botText("默认推理", "Default effort")} ·{" "}
                                   {b.runtimeMode}
                                 </Text>
-                              ) : null
+                              ) : null,
                             )}
                             {s.script ? (
                               <Text selectable>
@@ -976,7 +984,7 @@ export function WorkflowRunDetail({
                                 {JSON.stringify(s.script.command)} · {s.script.timeoutMs} ms
                               </Text>
                             ) : null}
-                            {s.fanout ? (
+                            {s.fanout?.sessionMode !== "shared" && s.fanout ? (
                               <Text>
                                 {botText("并行上限", "Parallel limit")}: {s.fanout.concurrencyLimit}
                               </Text>
@@ -1021,8 +1029,8 @@ export function WorkflowRunDetail({
                               s.tasks?.some(
                                 (t) =>
                                   !!t.attempt?.artifacts?.length ||
-                                  !!(t.attempt?.threadId && t.conversationId)
-                              )
+                                  !!(t.attempt?.threadId && t.conversationId),
+                              ),
                           )
                           .map((s) => (
                             <View key={s.id} style={styles.result}>
@@ -1110,15 +1118,15 @@ export function WorkflowRunDetail({
                         s.tasks?.some(
                           (t) =>
                             !!t.attempt?.artifacts?.length ||
-                            !!(t.attempt?.threadId && t.conversationId)
-                        )
+                            !!(t.attempt?.threadId && t.conversationId),
+                        ),
                     ) ? (
                       <Text
                         style={{ fontSize: 13, color: theme.textSecondary, paddingVertical: 6 }}
                       >
                         {botText(
                           "暂无节点产物或工作目录",
-                          "No stage deliverables or workspaces yet"
+                          "No stage deliverables or workspaces yet",
                         )}
                       </Text>
                     ) : null}
@@ -1144,45 +1152,48 @@ export function WorkflowRunDetail({
                 ) : null}
                 {run.stages.map((stage) =>
                   !instanceOpen && !historyOnly && stage.id === stageSelection?.id ? (
-                    <View
-                      key={stage.id}
-                      style={[styles.card, { backgroundColor: theme.backgroundElement }]}
-                    >
+                    <View key={stage.id} style={selectedTask ? styles.card : styles.stageSection}>
                       {!selectedTask && (
                         <>
                           <WorkflowDisclosure
-                            title={botText("节点任务说明", "Stage instructions")}
+                            title={botText("任务说明", "Stage instructions")}
                             open={instructionOpen}
                             onPress={() => setInstructionOpen(!instructionOpen)}
                           />
                           {instructionOpen && (
-                            <Text selectable style={{ color: theme.textSecondary }}>
-                              {stage.instructions}
-                            </Text>
-                          )}
-                          {stage.blockReason && (
-                            <Text style={{ color: theme.danger }}>{stage.blockReason}</Text>
+                            <View style={{ gap: 8 }}>
+                              <Text selectable style={{ color: theme.textSecondary }}>
+                                {stage.instructions}
+                              </Text>
+                              {!!stage.outputFiles?.length && (
+                                <View style={{ gap: 4 }}>
+                                  <Text style={{ fontWeight: "600" }}>
+                                    {botText("要求交付的文件", "Required output files")}
+                                  </Text>
+                                  {stage.outputFiles.map((path) => (
+                                    <Text
+                                      key={path}
+                                      selectable
+                                      style={{ color: theme.textSecondary, fontSize: 13 }}
+                                    >
+                                      {path}
+                                    </Text>
+                                  ))}
+                                </View>
+                              )}
+                            </View>
                           )}
                         </>
-                      )}
-                      {!selectedTask && (!stage.tasks?.length || stage.attempt) && (
-                        <BotPreviewTabs
-                          tabs={[
-                            { id: "artifacts", label: botText("成果", "Artifacts") },
-                            { id: "review", label: botText("验收", "Review") },
-                            { id: "logs", label: botText("历史版本", "History") },
-                          ]}
-                          selected={stageTab}
-                          onSelect={setStageTab}
-                        />
                       )}
                       {stage.tasks?.length ? (
                         <View style={{ gap: 10 }}>
                           {!selectedTask && (
                             <>
                               <Text style={styles.heading}>
-                                {botText("并行子任务", "Parallel tasks")} ·{" "}
-                                {stage.tasks.filter((t) => t.state === "accepted").length}/
+                                {stage.fanout?.sessionMode === "shared"
+                                  ? botText("共用会话子任务", "Shared-session tasks")
+                                  : botText("并行子任务", "Parallel tasks")}{" "}
+                                · {stage.tasks.filter((t) => t.state === "accepted").length}/
                                 {stage.tasks.length}
                               </Text>
                               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -1200,7 +1211,7 @@ export function WorkflowRunDetail({
                                     ([filter]) =>
                                       filter === "all" ||
                                       workflowTaskCounts(stage.tasks!)[filter] > 0 ||
-                                      (taskFilters[stage.id] ?? "all") === filter
+                                      (taskFilters[stage.id] ?? "all") === filter,
                                   )
                                   .map(([filter, zh, en]) => (
                                     <Pressable
@@ -1289,7 +1300,11 @@ export function WorkflowRunDetail({
                                 </Text>
                                 {task.conversationId ? (
                                   <BotRow
-                                    title={botText("查看任务会话", "View task session")}
+                                    title={
+                                      stage.fanout?.sessionMode === "shared"
+                                        ? botText("进入阶段会话", "Open stage session")
+                                        : botText("查看任务会话", "View task session")
+                                    }
                                     onPress={() =>
                                       router.push({
                                         pathname: "/bot-chat/[conversationId]",
@@ -1335,7 +1350,7 @@ export function WorkflowRunDetail({
                                       <BotRow
                                         title={botText(
                                           "查看 Reviewer 会话",
-                                          "View Reviewer session"
+                                          "View Reviewer session",
                                         )}
                                         onPress={() =>
                                           router.push({
@@ -1406,6 +1421,31 @@ export function WorkflowRunDetail({
                                         })
                                       }
                                     />
+                                    {stage.fanout?.sessionMode === "shared" &&
+                                    run.state === "waiting_review" &&
+                                    task.conversationId ? (
+                                      <BotRow
+                                        title={botText("返回协作", "Return to collaboration")}
+                                        disabled={busy}
+                                        onPress={() =>
+                                          void perform(async () => {
+                                            await ops.controlWorkflowRun(
+                                              id,
+                                              "return-collaboration",
+                                              run.revision,
+                                              task.id,
+                                            );
+                                            router.push({
+                                              pathname: "/bot-chat/[conversationId]",
+                                              params: {
+                                                conversationId: task.conversationId!,
+                                                fromWorkflowRunId: id,
+                                              },
+                                            });
+                                          })
+                                        }
+                                      />
+                                    ) : null}
                                     <BotRow
                                       title={botText("驳回本任务", "Reject task")}
                                       disabled={busy || !(taskReasons[task.id] ?? "").trim()}
@@ -1417,7 +1457,7 @@ export function WorkflowRunDetail({
                                             resultDigest: task.attempt!.resultDigest!,
                                             decision: "reject",
                                             reason: taskReasons[task.id],
-                                          })
+                                          }),
                                         )
                                       }
                                     />
@@ -1430,7 +1470,7 @@ export function WorkflowRunDetail({
                                   <BotRow
                                     title={botText(
                                       "仅返工此已验收任务",
-                                      "Rework this accepted task only"
+                                      "Rework this accepted task only",
                                     )}
                                     disabled={busy}
                                     onPress={() =>
@@ -1439,8 +1479,8 @@ export function WorkflowRunDetail({
                                           id,
                                           "rework-task",
                                           run.revision,
-                                          task.id
-                                        )
+                                          task.id,
+                                        ),
                                       )
                                     }
                                   />
@@ -1456,8 +1496,8 @@ export function WorkflowRunDetail({
                                           id,
                                           "retry-task",
                                           run.revision,
-                                          task.id
-                                        )
+                                          task.id,
+                                        ),
                                       )
                                     }
                                   />
@@ -1475,35 +1515,23 @@ export function WorkflowRunDetail({
                                           id,
                                           "reconcile",
                                           run.revision,
-                                          task.id
-                                        )
+                                          task.id,
+                                        ),
                                       )
                                     }
                                   />
                                 ) : null}
                               </View>
-                            )
+                            ),
                           )}
                         </View>
                       ) : null}
 
-                      {showStage("review") ? (
-                        <>
-                          {stage.requireApproval ? (
-                            <Text style={{ color: theme.textSecondary }}>
-                              {botText("门禁", "Gate")} ·{" "}
-                              {stage.requireApproval
-                                ? botText("人工验收", "Human approval")
-                                : botText("自动门禁", "Automatic gate")}
-                            </Text>
-                          ) : null}
-                          {stage.revisionNote ? (
-                            <Text>
-                              {botText("经确认的修改要求", "Approved revision note")}:{" "}
-                              {stage.revisionNote}
-                            </Text>
-                          ) : null}
-                        </>
+                      {!selectedTask && stage.revisionNote ? (
+                        <Text>
+                          {botText("经确认的修改要求", "Approved revision note")}:{" "}
+                          {stage.revisionNote}
+                        </Text>
                       ) : null}
                       {showStage("artifacts") ? (
                         <>
@@ -1512,7 +1540,7 @@ export function WorkflowRunDetail({
                               <Text>
                                 {botText(
                                   "填写成果说明；可直接选择手机文件（单文件4 MiB、合计8 MiB），或使用项目目录已存在的声明文件。",
-                                  "Submit a result note; select local files (4 MiB each, 8 MiB total), or use declared files already in the workspace."
+                                  "Submit a result note; select local files (4 MiB each, 8 MiB total), or use declared files already in the workspace.",
                                 )}
                               </Text>
                               <TextInput
@@ -1556,9 +1584,9 @@ export function WorkflowRunDetail({
                                                 (f.base64.endsWith("==")
                                                   ? 2
                                                   : f.base64.endsWith("=")
-                                                  ? 1
-                                                  : 0),
-                                              0
+                                                    ? 1
+                                                    : 0),
+                                              0,
                                             ) > WORKFLOW_MANUAL_UPLOAD_TOTAL_MAX_BYTES
                                           )
                                             throw Error("Total upload exceeds 8 MiB.");
@@ -1577,7 +1605,7 @@ export function WorkflowRunDetail({
                                 <BotRow
                                   title={botText(
                                     "清除选择，使用项目目录文件",
-                                    "Clear selected files; use workspace files"
+                                    "Clear selected files; use workspace files",
                                   )}
                                   onPress={() => setUploadSelection(null)}
                                 />
@@ -1611,9 +1639,9 @@ export function WorkflowRunDetail({
                           ) : null}
                         </>
                       ) : null}
-                      {showStage("review") ? (
+                      {!selectedTask && stage.state === "waiting_script" ? (
                         <>
-                          {stage.state === "waiting_script" && stage.script ? (
+                          {stage.script ? (
                             <>
                               <Text selectable>{JSON.stringify(stage.script.command)}</Text>
                               {stage.script.contractId ? (
@@ -1642,11 +1670,11 @@ export function WorkflowRunDetail({
                                             ops.controlWorkflowRun(
                                               id,
                                               "execute-script",
-                                              run.revision
-                                            )
+                                              run.revision,
+                                            ),
                                           ),
                                       },
-                                    ]
+                                    ],
                                   )
                                 }
                               />
@@ -1655,75 +1683,51 @@ export function WorkflowRunDetail({
                         </>
                       ) : null}
                       {showStage("artifacts") ? (
-                        <>
-                          {stage.attempt?.exitCode != null ? (
-                            <Text selectable>
-                              Exit code: {stage.attempt.exitCode}
-                              {stage.attempt.stderr ? " · " + stage.attempt.stderr : ""}
+                        <View style={{ gap: 8 }}>
+                          <Text style={styles.heading}>
+                            {botText("阶段成果", "Stage deliverables")}
+                            {stage.attempt?.artifacts?.length
+                              ? " · " + stage.attempt.artifacts.length
+                              : ""}
+                          </Text>
+                          {stage.attempt?.artifacts?.map((f, i) => (
+                            <ArtifactPreview
+                              key={f.path}
+                              attemptId={stage.attempt!.id}
+                              attempt={stage.attempt!}
+                              stage={stage.name}
+                              index={i}
+                              path={f.path}
+                              size={f.size}
+                            />
+                          ))}
+                          {!stage.attempt?.artifacts?.length &&
+                          !stage.attempt?.resultText &&
+                          !stage.tasks?.length ? (
+                            <Text style={{ fontSize: 13, color: theme.textSecondary }}>
+                              {botText("暂无成果", "No deliverables yet")}
                             </Text>
                           ) : null}
-                          {!!stage.inputRefs?.length ? (
-                            <View style={{ gap: 6 }}>
-                              <Text style={{ color: theme.textSecondary }}>
-                                {botText("指定上游成果", "Selected upstream results")}:{" "}
-                                {stage.inputRefs.length ? "" : botText("无", "None")}
-                              </Text>
-                              {stage.inputRefs.map((ref) => {
-                                const source = run.stages[ref.sourceStageIndex];
-                                const accepted =
-                                  source?.state === "accepted" ? source.attempt : undefined;
-                                return (
-                                  <View key={ref.sourceStageIndex + ":" + (ref.path ?? "")}>
-                                    <Text>
-                                      {ref.sourceStageIndex +
-                                        1 +
-                                        ". " +
-                                        (source?.name ?? "") +
-                                        (ref.path ? " / " + ref.path : "")}
-                                    </Text>
-                                    {!ref.path &&
-                                    accepted?.resultText &&
-                                    !accepted.artifacts?.length ? (
-                                      <WorkflowTechnicalDetails>
-                                        <Text selectable>{accepted.resultText}</Text>
-                                      </WorkflowTechnicalDetails>
-                                    ) : null}
-                                    {accepted?.artifacts?.map((artifact, index) =>
-                                      !ref.path || artifact.path === ref.path ? (
-                                        <ArtifactPreview
-                                          key={artifact.sha256 + index}
-                                          attemptId={accepted.id}
-                                          attempt={accepted}
-                                          stage={source?.name}
-                                          index={index}
-                                          path={artifact.path}
-                                          size={artifact.size}
-                                        />
-                                      ) : null
-                                    )}
-                                  </View>
-                                );
-                              })}
-                            </View>
-                          ) : null}
-                          {stage.outputFiles?.length ? (
-                            <Text style={{ color: theme.textSecondary }}>
-                              {botText("成果文件", "Output files")}: {stage.outputFiles.join(", ")}
-                            </Text>
-                          ) : null}
-                        </>
-                      ) : null}
-                      {showStage("logs") ? (
-                        <>
-                          {!stage.conversationId && !stage.tasks?.length ? (
-                            <Text style={{ color: theme.textSecondary }}>
+                          {!stage.attempt?.artifacts?.length &&
+                          !!stage.attempt?.resultText &&
+                          stage.conversationId &&
+                          stage.attempt.executorKind !== "aggregate" ? (
+                            <Text style={{ fontSize: 13, color: theme.textSecondary }}>
                               {botText(
-                                "本阶段暂无生产 BOT 会话",
-                                "No producer BOT session for this stage"
+                                "文本成果已记录于节点会话",
+                                "Text result is in the stage session",
                               )}
                             </Text>
                           ) : null}
-                        </>
+                          {stage.attempt?.exitCode != null ? (
+                            <WorkflowTechnicalDetails>
+                              <Text selectable>
+                                Exit code: {stage.attempt.exitCode}
+                                {stage.attempt.stderr ? " · " + stage.attempt.stderr : ""}
+                              </Text>
+                            </WorkflowTechnicalDetails>
+                          ) : null}
+                        </View>
                       ) : null}
                       {showStage("artifacts") ? (
                         <>
@@ -1747,8 +1751,185 @@ export function WorkflowRunDetail({
                           ) : null}
                         </>
                       ) : null}
-                      {showStage("review") ? (
+                      {!selectedTask &&
+                      ["waiting_review", "paused"].includes(run.state) &&
+                      stage.state === "waiting_review" &&
+                      stage.attempt?.resultDigest ? (
+                        <View style={{ gap: 8, paddingVertical: 6 }}>
+                          <Text style={styles.heading}>
+                            {botText("验收操作", "Review actions")}
+                          </Text>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <View style={{ flex: 1 }}>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={botText("驳回返工", "Reject for revision")}
+                                disabled={busy}
+                                style={({ pressed }) => ({
+                                  minHeight: 44,
+                                  justifyContent: "center",
+                                  alignItems: "center",
+                                  paddingHorizontal: 9,
+                                  borderRadius: 10,
+                                  borderWidth: 1,
+                                  borderColor: theme.borderStrong,
+                                  backgroundColor: pressed
+                                    ? theme.backgroundSelected
+                                    : theme.background,
+                                })}
+                                onPress={() => {
+                                  setRejectOpen(!rejectOpen);
+                                  setReason("");
+                                }}
+                              >
+                                <Text style={{ color: theme.danger, fontWeight: "600" }}>
+                                  {botText("驳回返工", "Reject for revision")}
+                                </Text>
+                              </Pressable>
+                            </View>
+                            <View style={{ flex: 1.3 }}>
+                              <BotPrimaryButton
+                                label={botText("通过并接力", "Approve and advance")}
+                                disabled={busy || rejectOpen}
+                                onPress={() =>
+                                  void perform(async () => {
+                                    await ops.decideWorkflowRun(id, {
+                                      expectedRevision: run.revision,
+                                      attemptId: stage.attempt!.id,
+                                      resultDigest: stage.attempt!.resultDigest!,
+                                      decision: "approve",
+                                    });
+                                    setSelectedStageId(undefined);
+                                    setLinkedAttemptId(undefined);
+                                    setFilePreview(undefined);
+                                    setRejectOpen(false);
+                                    scroll.current?.scrollTo({ y: 0, animated: false });
+                                  })
+                                }
+                              />
+                            </View>
+                          </View>
+                          {rejectOpen ? (
+                            <View style={{ gap: 8 }}>
+                              <TextInput
+                                accessibilityLabel={botText("审核意见", "Review feedback")}
+                                placeholder={botText(
+                                  "填写驳回意见（必填）",
+                                  "Enter reason (required)",
+                                )}
+                                placeholderTextColor={theme.textSecondary}
+                                multiline
+                                value={reason}
+                                onChangeText={setReason}
+                                style={[
+                                  styles.input,
+                                  {
+                                    color: theme.text,
+                                    backgroundColor: theme.backgroundElement,
+                                    minHeight: 68,
+                                    borderWidth: 1,
+                                    borderColor: theme.borderSubtle,
+                                    textAlignVertical: "top",
+                                  },
+                                ]}
+                              />
+                              <BotPrimaryButton
+                                label={botText("确认驳回", "Confirm rejection")}
+                                disabled={busy || !reason.trim()}
+                                onPress={() =>
+                                  void perform(async () => {
+                                    await ops.decideWorkflowRun(id, {
+                                      expectedRevision: run.revision,
+                                      attemptId: stage.attempt!.id,
+                                      resultDigest: stage.attempt!.resultDigest!,
+                                      decision: "reject",
+                                      reason: reason.trim(),
+                                    });
+                                    setRejectOpen(false);
+                                  })
+                                }
+                              />
+                            </View>
+                          ) : null}
+                          {run.state === "waiting_review" &&
+                          stage.attempt.executorKind === "agent" &&
+                          stage.conversationId ? (
+                            <StageActionRow
+                              title={botText("返回协作", "Return to collaboration")}
+                              disabled={busy}
+                              onPress={() =>
+                                void perform(async () => {
+                                  await ops.controlWorkflowRun(
+                                    id,
+                                    "return-collaboration",
+                                    run.revision,
+                                  );
+                                  setRejectOpen(false);
+                                  scroll.current?.scrollTo({ y: 0, animated: false });
+                                })
+                              }
+                            />
+                          ) : null}
+                        </View>
+                      ) : null}
+                      {!selectedTask && !!stage.inputRefs?.length ? (
+                        <StageInputFiles
+                          run={run}
+                          stage={stage}
+                          open={inputsOpen}
+                          onPress={() => setInputsOpen(!inputsOpen)}
+                        />
+                      ) : null}
+                      {!selectedTask && (!stage.tasks?.length || stage.attempt) ? (
+                        stageHasAcceptanceDetails(stage) ? (
+                          <WorkflowDisclosure
+                            title={botText("验收要求与记录", "Acceptance")}
+                            subtitle={
+                              stage.requireApproval
+                                ? botText("人工验收", "Human approval")
+                                : botText("自动门禁", "Automatic gate")
+                            }
+                            open={reviewOpen}
+                            onPress={() => setReviewOpen(!reviewOpen)}
+                          />
+                        ) : (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              paddingVertical: 12,
+                              borderBottomWidth: StyleSheet.hairlineWidth,
+                              borderBottomColor: theme.borderSubtle,
+                            }}
+                          >
+                            <Text style={styles.heading}>
+                              {botText("验收方式", "Acceptance method")}
+                            </Text>
+                            <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
+                              {stage.requireApproval
+                                ? botText("人工验收", "Human approval")
+                                : botText("自动门禁", "Automatic gate")}
+                            </Text>
+                          </View>
+                        )
+                      ) : null}
+                      {showStage("review") && stageHasAcceptanceDetails(stage) ? (
                         <>
+                          {stage.reviewer?.criteria ? (
+                            <View style={styles.result}>
+                              <Text style={{ fontWeight: "600" }}>
+                                {botText("审核标准", "Review criteria")}
+                              </Text>
+                              <Text selectable>{stage.reviewer.criteria}</Text>
+                            </View>
+                          ) : null}
+                          {stage.validatorId && !stage.attempt?.machineEvidence ? (
+                            <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
+                              {botText("机器校验", "Machine validation")} ·{" "}
+                              {botText("尚未执行", "Not run yet")}
+                            </Text>
+                          ) : null}
                           {stage.attempt?.machineEvidence ? (
                             <View style={styles.result}>
                               <Text style={styles.heading}>
@@ -1837,6 +2018,10 @@ export function WorkflowRunDetail({
                               ) : null}
                             </View>
                           ) : null}
+                        </>
+                      ) : null}
+                      {!selectedTask ? (
+                        <>
                           {(stage.state === "rejected" || stage.state === "failed") &&
                           run.state === "blocked" &&
                           stage.attempt?.executorKind === "aggregate" ? (
@@ -1845,41 +2030,17 @@ export function WorkflowRunDetail({
                                 stage.attempt?.executorKind === "aggregate"
                                   ? botText(
                                       "重新汇总（不重跑任务）",
-                                      "Re-aggregate without rerunning tasks"
+                                      "Re-aggregate without rerunning tasks",
                                     )
                                   : botText("重新执行", "Retry stage")
                               }
                               disabled={busy}
                               onPress={() =>
                                 void perform(() =>
-                                  ops.controlWorkflowRun(id, "retry", run.revision)
+                                  ops.controlWorkflowRun(id, "retry", run.revision),
                                 )
                               }
                             />
-                          ) : null}
-                          {stage.state === "blocked" &&
-                          (stage.attempt?.review?.phase === "blocked"
-                            ? stage.attempt.review.threadId && stage.attempt.review.turnId
-                            : stage.attempt?.phase === "blocked" &&
-                              stage.attempt.threadId &&
-                              stage.attempt.turnId) ? (
-                            <BotPrimaryButton
-                              disabled={busy}
-                              label={botText("核对原 Codex Turn", "Reconcile original Codex Turn")}
-                              onPress={() =>
-                                void perform(() =>
-                                  ops.controlWorkflowRun(id, "reconcile", run.revision)
-                                )
-                              }
-                            />
-                          ) : null}
-                          {stage.state === "blocked" ? (
-                            <Text style={{ color: theme.danger }}>
-                              {botText(
-                                "执行结果待核对，禁止盲目重发。",
-                                "Submission needs reconciliation; retry is disabled."
-                              )}
-                            </Text>
                           ) : null}
                         </>
                       ) : null}
@@ -1897,11 +2058,8 @@ export function WorkflowRunDetail({
                           currentAttemptId={stage.attempt?.id}
                         />
                       ) : null}
-                      {!selectedTask && stage.attempt?.reason ? (
-                        <Text style={{ color: theme.textSecondary }}>{stage.attempt.reason}</Text>
-                      ) : null}
                     </View>
-                  ) : null
+                  ) : null,
                 )}
               </>
             ) : null}
@@ -1944,8 +2102,139 @@ type RunFilePreview = {
   status?: string;
 };
 const RunFilePreviewContext = createContext<((preview: RunFilePreview) => void) | undefined>(
-  undefined
+  undefined,
 );
+
+function stageHasAcceptanceDetails(stage: WorkflowLightRun["stages"][number]) {
+  return !!(
+    stage.reviewer?.criteria ||
+    stage.validatorId ||
+    stage.attempt?.machineEvidence ||
+    stage.attempt?.review ||
+    stage.attempt?.decision
+  );
+}
+
+function StageActionRow({
+  title,
+  onPress,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        minHeight: 44,
+        paddingVertical: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.borderSubtle,
+        backgroundColor: pressed ? theme.backgroundSelected : theme.background,
+        opacity: disabled ? 0.5 : 1,
+      })}
+    >
+      <Text style={{ flex: 1, fontSize: 14, color: theme.text }}>{title}</Text>
+      <Icon name="chevronRight" size={17} tintColor={theme.textSecondary} />
+    </Pressable>
+  );
+}
+
+function workflowFailureMessage(reason: string, state: string) {
+  if (reason.includes("Execution ended without verified terminal response"))
+    return botText(
+      "执行结束，尚未确认原会话终态。",
+      "Execution ended; original session terminal state is unverified.",
+    );
+  if (reason.includes("Turn failed or required output was unavailable"))
+    return botText(
+      "本次执行失败或未生成要求的成果。",
+      "Execution failed or required deliverables were unavailable.",
+    );
+  return state === "rejected"
+    ? botText("本阶段待返工，请查看验收意见。", "Stage requires revision; see review feedback.")
+    : state === "blocked"
+      ? botText("需要核对原执行状态。", "Original execution needs reconciliation.")
+      : botText("本阶段执行失败，请查看原因。", "Stage failed; view details.");
+}
+
+function StageInputFiles({
+  run,
+  stage,
+  open,
+  onPress,
+}: {
+  run: WorkflowLightRun;
+  stage: WorkflowLightRun["stages"][number];
+  open: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const indexes = [...new Set((stage.inputRefs ?? []).map((r) => r.sourceStageIndex))];
+  const groups = indexes.map((index) => {
+    const source = run.stages[index];
+    const refs = (stage.inputRefs ?? []).filter((r) => r.sourceStageIndex === index);
+    const accepted = source?.state === "accepted" ? source.attempt : undefined;
+    const files = (accepted?.artifacts ?? []).flatMap((file, i) =>
+      refs.some((r) => !r.path || r.path === file.path) ? [{ file, i }] : [],
+    );
+    return { index, source, accepted, files, refs };
+  });
+  const count = groups.reduce((n, g) => n + g.files.length, 0);
+  return (
+    <View style={{ gap: 6 }}>
+      <WorkflowDisclosure
+        title={
+          botText("阶段输入", "Stage inputs") + " · " + count + " " + botText("个文件", "files")
+        }
+        open={open}
+        onPress={onPress}
+      />
+      {open
+        ? groups.map(({ index, source, accepted, files, refs }) => (
+            <View key={index} style={{ gap: 4 }}>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: theme.textSecondary }}>
+                {source?.name ?? botText("上游阶段", "Upstream stage")}
+              </Text>
+              {files.map(({ file, i }) => (
+                <ArtifactPreview
+                  key={file.path}
+                  attemptId={accepted!.id}
+                  attempt={accepted!}
+                  stage={source?.name}
+                  index={i}
+                  path={file.path}
+                  size={file.size}
+                />
+              ))}
+              {refs
+                .filter((r) => r.path && !files.some((f) => f.file.path === r.path))
+                .map((r) => (
+                  <Text key={r.path} style={{ fontSize: 12, color: theme.textSecondary }}>
+                    {r.path} · {botText("未取得已验收文件", "Accepted file unavailable")}
+                  </Text>
+                ))}
+              {refs.some((r) => !r.path) && accepted?.resultText && !accepted.artifacts?.length ? (
+                <WorkflowTechnicalDetails>
+                  <Text selectable>{accepted.resultText}</Text>
+                </WorkflowTechnicalDetails>
+              ) : null}
+            </View>
+          ))
+        : null}
+    </View>
+  );
+}
 
 function WorkflowTechnicalDetails({ children }: { children: ReactNode }) {
   const theme = useTheme();
@@ -1988,6 +2277,7 @@ function WorkflowDisclosure({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
+      accessibilityLabel={title}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -2040,7 +2330,7 @@ export function WorkflowInputMaterialRows({
                       materialRunId: run.id,
                       index: String(index),
                       stage: botText("输入材料", "Input material"),
-                    }).toString()) as Href
+                    }).toString()) as Href,
                 )
           }
         />
@@ -2054,12 +2344,12 @@ function artifactStatus(a: Pick<ArtifactAttempt, "supersededAt" | "decision" | "
   return a.supersededAt
     ? botText("已失效", "Superseded")
     : a.decision === "approve"
-    ? botText("已通过", "Accepted")
-    : a.decision === "reject"
-    ? botText("已驳回", "Rejected")
-    : a.phase === "terminal"
-    ? botText("待验收", "Awaiting review")
-    : botText("已登记", "Registered");
+      ? botText("已通过", "Accepted")
+      : a.decision === "reject"
+        ? botText("已驳回", "Rejected")
+        : a.phase === "terminal"
+          ? botText("待验收", "Awaiting review")
+          : botText("已登记", "Registered");
 }
 
 function openWorkflowArtifact(
@@ -2067,7 +2357,7 @@ function openWorkflowArtifact(
   attemptId: string,
   index: number,
   stage?: string,
-  attempt?: Pick<ArtifactAttempt, "ordinal" | "supersededAt" | "decision" | "phase">
+  attempt?: Pick<ArtifactAttempt, "ordinal" | "supersededAt" | "decision" | "phase">,
 ) {
   const params = new URLSearchParams({ attemptId, index: String(index) });
   if (stage) params.set("stage", stage);
@@ -2196,7 +2486,7 @@ function RunEventHistory({
         title={botText("运行与审批历史", "Run and approval history")}
         subtitle={botText(
           "按时间查看执行、审批与状态变化",
-          "Execution, approvals and status changes"
+          "Execution, approvals and status changes",
         )}
         open={open}
         onPress={() => {
@@ -2225,10 +2515,10 @@ function RunEventHistory({
             item.tone === "success"
               ? theme.success
               : item.tone === "danger"
-              ? theme.danger
-              : item.tone === "active"
-              ? theme.accent
-              : theme.textSecondary;
+                ? theme.danger
+                : item.tone === "active"
+                  ? theme.accent
+                  : theme.textSecondary;
           return (
             <View key={e.id} style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ width: 18, alignItems: "center" }}>
@@ -2347,10 +2637,9 @@ function StageHistory({
   });
   return (
     <View>
-      <BotRow
-        title={
-          open ? botText("收起历史版本", "Hide history") : botText("查看历史版本", "View history")
-        }
+      <WorkflowDisclosure
+        title={botText("历史版本", "View history")}
+        open={open}
         onPress={() => setOpen(!open)}
       />
       {open && q.isLoading ? <ActivityIndicator /> : null}
@@ -2398,6 +2687,7 @@ function StageHistory({
 const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 38, gap: 12 },
   heading: { fontSize: 16, fontWeight: "600" },
+  stageSection: { gap: 8, paddingVertical: 4 },
   card: { padding: 14, borderRadius: 14, gap: 10 },
   result: { gap: 8 },
   input: { padding: 10, borderRadius: 10, minHeight: 44 },

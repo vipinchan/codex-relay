@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artifactViewKind, formatWorkflowEvent, formatArtifactSize, workflowStageNextAction } from "./workflow-presentation";
+import { artifactViewKind, formatWorkflowEvent, formatArtifactSize, workflowStageNextAction, workflowStageProgressColor } from "./workflow-presentation";
 describe("workflow presentation", () => {
   const base = {
     id: 1,
@@ -52,6 +52,16 @@ describe("workflow presentation", () => {
     expect(workflowStageNextAction("waiting_collaboration")[0]).toContain("会话");
     expect(workflowStageNextAction("running")[0]).toContain("等待");
     expect(workflowStageNextAction("accepted")[0]).toContain("已验收");
+  });
+  it("uses one consistent progress palette for accepted, failed and unfinished stages", () => {
+    const theme = { successStrong: "green", dangerStrong: "red", borderStrong: "gray" };
+    expect(workflowStageProgressColor("accepted", theme)).toBe("green");
+    for (const state of ["failed", "blocked", "rejected"]) {
+      expect(workflowStageProgressColor(state, theme)).toBe("red");
+    }
+    for (const state of ["pending", "running", "waiting_review", "waiting_collaboration", "waiting_manual", "waiting_script", "cancelled"]) {
+      expect(workflowStageProgressColor(state, theme)).toBe("gray");
+    }
   });
   it("chooses safe preview formats and accurately displays small file sizes", () => {
     expect(artifactViewKind("report.MD")).toBe("markdown");

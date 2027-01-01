@@ -68,7 +68,7 @@ export function workflowStarterTemplate(kind: WorkflowStarter, id: () => string,
     ];
     stages[4] = {
       ...stages[4]!,
-      fanout: { sourceStageIndex: 2, manifestPath: "pages.json", concurrencyLimit: 2 },
+      fanout: { sourceStageIndex: 2, manifestPath: "pages.json", concurrencyLimit: 1, sessionMode: "shared" },
     };
     return { name: name("PPT Factory · SDD", "PPT Factory · SDD"), stages };
   }

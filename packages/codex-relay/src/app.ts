@@ -1318,7 +1318,7 @@ export function createApp(options: AppOptions = {}) {
         attempt.runId,
         "bots",
         name + "--" + attempt.bot.id,
-        ...(attempt.taskId ? ["tasks", attempt.taskId] : []),
+        ...(attempt.sharedSession ? ["stages", attempt.stageId] : attempt.taskId ? ["tasks", attempt.taskId] : []),
         "sessions",
         attempt.conversationId,
       ]);
@@ -2214,7 +2214,7 @@ export function createApp(options: AppOptions = {}) {
           throw new WorkflowLightConflict("Select the specific task to retry.");
         const next = await store.workflow.retryFanoutTask(id, parsed.data.taskId, revision);
         if (next) await dispatchWorkflowAttempt(next);
-      } else if (action === "return-collaboration") await store.workflow.returnToCollaboration(id, revision);
+      } else if (action === "return-collaboration") await store.workflow.returnToCollaboration(id, revision, parsed.data.taskId);
       else if (action === "pause") await store.workflow.pauseRun(id, revision);
       else if (action === "reconcile") {
         if (!appServer) throw new WorkflowLightConflict("Codex App Server is unavailable.");

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -168,7 +168,7 @@ it("uses the existing BOT runtime for three distinct stage threads and advances 
   }
 });
 
-async function caseFixture(root: string, unknown = false, autoReworkLimit?: number) {
+async function caseFixture(root: string, unknown = false, autoReworkLimit?: number, interruptedFirst = false) {
   const calls: Array<{ threadId: string; cwd: string; input: unknown }> = [];
   let threads = 0;
   const appServer = {
@@ -186,7 +186,7 @@ async function caseFixture(root: string, unknown = false, autoReworkLimit?: numb
       if (unknown) throw new Error("Simulated transport loss after dispatch");
       return {
         id: `case-turn-${calls.length}`,
-        status: { type: "completed" },
+        status: { type: interruptedFirst && calls.length===1 ? "interrupted" : "completed" },
         items: [
           { id: `reply-${calls.length}`, type: "agentMessage", text: `Candidate ${calls.length}` },
         ],
@@ -649,4 +649,220 @@ it("automatically retries an explicitly rejected terminal candidate exactly to i
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("shares one native session across independently submitted and approved serial tasks", async () => {
+  const root = await mkdtemp(join(tmpdir(), "relay-shared-task-api-"));
+  try {
+    let started = 0,
+      active = 0,
+      maxActive = 0;
+    const calls: { threadId: string; cwd: string; input: unknown }[] = [];
+    const turns = new Map<string, AppServerTurn>();
+    let currentKey="A";
+    const appServer = {
+      async listModels() {
+        return defaultModels;
+      },
+      async startThread() {
+        return { id: "fanout-thread-" + ++started };
+      },
+      async resumeThread() {
+        return {};
+      },
+      async startTurn(input: { threadId: string; cwd: string; input: unknown }) {
+        calls.push(input);
+        const body=JSON.stringify(input.input);
+        if(body.includes("Stable task key: A")) currentKey="A";
+        if(body.includes("Stable task key: B")) currentKey="B";
+        await writeFile(join(input.cwd,currentKey+".md"),"revision "+calls.length);
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((r) => setTimeout(r, 30));
+        active--;
+        const turn = {
+          id: "turn-" + calls.length,
+          status: { type: "completed" },
+          items: [
+            {
+              id: "reply-" + calls.length,
+              type: "agentMessage",
+              text: "result " + input.threadId,
+            },
+          ],
+          startedAt: null,
+          completedAt: null,
+        } as AppServerTurn;
+        turns.set(input.threadId, turn);
+        return turn;
+      },
+      async readThread(threadId: string) {
+        return { turns: [turns.get(threadId)] };
+      },
+    } as unknown as CodexAppServerClient;
+    const app = createApp({ appServer, workspacePath: root });
+    const post = (path: string, body: unknown) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const bot = (
+      await (
+        await post("/v1/bots", { name: "Worker", color: "#123456", instructions: "Fixture" })
+      ).json()
+    ).bot;
+    const tRes = await post("/v1/workflow/templates", {
+      requestId: "t",
+      name: "Fan-out",
+      stages: [
+        {
+          name: "Manifest",
+          executorKind: "manual",
+          instructions: "Manifest",
+          outputFiles: ["tasks.json", "notes.md"],
+          requireApproval: true,
+        },
+        {
+          name: "Production",
+          botId: bot.id,
+          instructions: "Production",
+          requireApproval: true,
+          autoReworkLimit: 1,
+          inputRefs: [],
+          fanout: { sourceStageIndex: 0, manifestPath: "tasks.json", concurrencyLimit: 1, sessionMode: "shared" },
+        },
+      ],
+    });
+    expect(tRes.status).toBe(201);
+    const t = (await tRes.json()).template;
+    await post("/v1/workflow/templates/" + t.id + "/publish", { expectedRevision: 1 });
+    let r = (
+      await (
+        await post("/v1/workflow/runs", {
+          requestId: "r",
+          templateId: t.id,
+          templateVersion: 1,
+          name: "r",
+          workspacePath: root,
+        })
+      ).json()
+    ).run;
+    const path = "/v1/workflow/runs/" + r.id;
+    await post(path + "/actions", { action: "start", expectedRevision: r.revision });
+    r = (await (await app.request(path)).json()).run;
+    const file = Buffer.from(
+      JSON.stringify({
+        tasks: ["A", "B"].map((key) => ({ key, name: key, instructions: "produce " + key, outputFiles:[key+".md"] })),
+      }),
+    ).toString("base64");
+    const upload = await post(path + "/manual", {
+      expectedRevision: r.revision,
+      attemptId: r.stages[0].attempt.id,
+      text: "",
+      uploads: [
+        { path: "tasks.json", base64: file },
+        { path: "notes.md", base64: Buffer.from("UNSELECTED").toString("base64") },
+      ],
+    });
+    expect(upload.status).toBe(200);
+    r = (await upload.json()).run;
+    const approve = async (a: any) => {
+      const res = await post(path + "/decisions", {
+        expectedRevision: r.revision,
+        attemptId: a.id,
+        resultDigest: a.resultDigest,
+        decision: "approve",
+      });
+      expect(res.status).toBe(200);
+      r = (await res.json()).run;
+    };
+    const wait = async (state: string, index: number) => {
+      for (let i = 0; i < 100; i++) {
+        r = (await (await app.request(path)).json()).run;
+        if (r.stages[1].tasks?.[index]?.state === state) return;
+        await new Promise((x) => setTimeout(x, 30));
+      }
+      throw Error("Expected task "+index+" "+state+" got "+JSON.stringify(r.stages[1]));
+    };
+    await approve(r.stages[0].attempt);
+    await wait("waiting_collaboration", 0);
+    const cid = r.stages[1].conversationId;
+    expect(cid).toBeTruthy();
+    expect(r.stages[1].tasks[1].state).toBe("pending");
+    expect(calls).toHaveLength(1);
+    const submit = async (index: number) => {
+      const a = r.stages[1].tasks[index].attempt;
+      expect((await post("/v1/workflow/attempts/"+a.id+"/submit-collaboration", {conversationId:cid,expectedTurnId:a.turnId})).status).toBe(200);
+      await wait("waiting_review",index);
+    };
+    expect((await post("/v1/bot-conversations/"+cid+"/messages",{requestId:"clarify-a",text:"Improve A"})).status).toBe(201);
+    await wait("waiting_collaboration",0);
+    await submit(0);
+    const original = r.stages[1].tasks[0].attempt;
+    expect(calls).toHaveLength(2);
+    expect((await post(path+"/actions", {action:"return-collaboration",expectedRevision:r.revision,taskId:r.stages[1].tasks[0].id})).status).toBe(200);
+    await wait("waiting_collaboration",0);
+    expect(r.stages[1].tasks[0].attempt.id).not.toBe(original.id);
+    expect((await post("/v1/bot-conversations/"+cid+"/messages",{requestId:"revise-a",text:"Revise A"})).status).toBe(201);
+    await wait("waiting_collaboration",0);
+    await submit(0);
+    const a = r.stages[1].tasks[0].attempt;
+    expect(calls).toHaveLength(3);
+    expect(r.stages[1].tasks[1].state).toBe("pending");
+    expect(a.artifacts.map((x:any)=>x.path)).toEqual(["A.md"]);
+    await approve(a);
+    await wait("waiting_collaboration",1);
+    expect(r.stages[1].conversationId).toBe(cid);
+    expect(r.stages[1].tasks[0].attempt.resultDigest).toBe(a.resultDigest);
+    expect(r.stages[1].tasks[0].state).toBe("accepted");
+    expect(r.stages[1].tasks[1].conversationId).toBe(cid);
+    expect(started).toBe(1);
+    expect(new Set(calls.map(c=>c.threadId)).size).toBe(1);
+    expect(new Set(calls.map(c=>c.cwd)).size).toBe(1);
+    expect((await post(path+"/actions",{action:"pause",expectedRevision:r.revision})).status).toBe(200);
+    r=(await (await app.request(path)).json()).run;
+    expect(r.state).toBe("paused");
+    expect((await post(path+"/actions",{action:"resume",expectedRevision:r.revision})).status).toBe(200);
+    await wait("waiting_collaboration",1);
+    await submit(1);
+    const b1 = r.stages[1].tasks[1].attempt;
+    expect(b1.artifacts.map((x:any)=>x.path)).toEqual(["B.md"]);
+    expect((await post(path+"/decisions",{expectedRevision:r.revision,attemptId:b1.id,resultDigest:b1.resultDigest,decision:"reject",reason:"Fix B"})).status).toBe(200);
+    await wait("waiting_collaboration",1);
+    expect(r.stages[1].tasks[1].attempt.id).not.toBe(b1.id);
+    expect(r.stages[1].conversationId).toBe(cid);
+    expect(started).toBe(1);
+    await submit(1);
+    await approve(r.stages[1].tasks[1].attempt);
+    expect(r.state).toBe("waiting_review");
+    expect(r.stages[1].attempt.executorKind).toBe("aggregate");
+    await approve(r.stages[1].attempt);
+    expect(r.state).toBe("completed");
+  } finally { await rm(root,{recursive:true,force:true}); }
+});
+
+it("does not interrupt a long Workflow Turn at the standalone BOT deadline", async()=>{
+  const { shouldInterruptTimedOutBot } = await import("../src/bot-runtime.js");
+  expect(shouldInterruptTimedOutBot(600001,true)).toBe(false);
+  expect(shouldInterruptTimedOutBot(600001,false)).toBe(true);
+  expect(shouldInterruptTimedOutBot(599999,false)).toBe(false);
+});
+it("reuses the verified terminated native thread when retrying a failed stage",async()=>{
+  const root=await mkdtemp(join(tmpdir(),"relay-recover-native-"));
+  try{
+    const {post,path,wait,calls}=await caseFixture(root,false,undefined,true);
+    let r=await wait("blocked");
+    const before=r.stages[0];
+    expect(before.state).toBe("failed");
+    expect(before.attempt.phase).toBe("terminal");
+    expect((await post(path+"/actions",{action:"retry",expectedRevision:r.revision})).status).toBe(200);
+    r=await wait("waiting_review");
+    expect(r.stages[0].conversationId).toBe(before.conversationId);
+    expect(r.stages[0].attempt.threadId).toBe(before.attempt.threadId);
+    expect(r.stages[0].attempt.turnId).not.toBe(before.attempt.turnId);
+    expect(r.stages[0].attempt.id).not.toBe(before.attempt.id);
+    expect(calls[1].cwd).toBe(calls[0].cwd);
+    expect(r.stages[1].state).toBe("pending");
+  }finally{await rm(root,{recursive:true,force:true})}
 });

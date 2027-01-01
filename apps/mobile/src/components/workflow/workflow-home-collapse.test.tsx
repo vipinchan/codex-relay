@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   push: vi.fn(),
   navigate: vi.fn(),
   query: "",
+  runFilter: "all",
   actions: {} as Record<string, () => void>,
 }));
 vi.stubGlobal("React", React);
@@ -28,6 +29,7 @@ vi.mock("react", async (importOriginal) => {
       }
       if (typeof initial === "function" && initial() === "all") return [state.category, (next: string) => { state.category = next; }];
       if (typeof initial === "function" && Array.isArray(initial())) return [state.pane, (next: any) => { state.pane = typeof next === "function" ? next(state.pane) : next; }];
+      if (initial === "all" && state.mode==="runs") return [state.runFilter,(next:string)=>{state.runFilter=next}];
       if (initial === "runs") return [state.mode, (value: string) => { state.mode = value; }];
       if (initial === "") return [state.query, (value: string) => { state.query = value; }];
       return actual.useState(initial);
@@ -99,6 +101,7 @@ beforeEach(() => {
   state.pane = [];
   state.push.mockClear();
   state.query = "";
+  state.runFilter = "all";
   state.actions = {};
 });
 
@@ -170,4 +173,17 @@ it("opens a Pipeline run in the right pane without replacing the desktop workspa
   expect(html).toContain("Workflow management");
   expect(html).not.toContain("Alpha Pipeline Run");
   expect(state.push).not.toHaveBeenCalled();
+});
+
+it("places run counts under the Pipeline heading and never hides Group instances when filtering Pipeline",()=>{
+  state.desktop=true;
+  let html=render();
+  expect(html).toContain("Completed 1");
+  expect(html).toContain("Running 0");
+  expect(html.indexOf("Pipeline instances")).toBeLessThan(html.indexOf("Running 0"));
+  state.actions["Running 0"]();
+  html=render();
+  expect(html).not.toContain("Alpha Pipeline Run");
+  expect(html).toContain("Completed 1");
+  expect(html).toContain("Group runs visible");
 });

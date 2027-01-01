@@ -30,13 +30,38 @@ export function WorkflowAttemptHistory({
               : b.ordinal - a.ordinal),
         )
         .map((a) => {
-          const statusColor = a.supersededAt
-            ? theme.textSecondary
+          const failed =
+            a.phase === "failed" || (a.phase === "terminal" && !a.resultDigest && !a.decision);
+          const cancelled = !a.decision && /cancelled before submission/i.test(a.reason ?? "");
+          const statusColor =
+            a.supersededAt || cancelled
+              ? theme.textSecondary
+              : a.decision === "approve"
+                ? theme.success
+                : a.decision === "reject" || failed || a.phase === "blocked"
+                  ? theme.danger
+                  : theme.accent;
+          const label = a.supersededAt
+            ? botText("已失效（保留历史）", "Superseded")
             : a.decision === "approve"
-              ? theme.success
-              : a.decision === "reject" || a.phase === "failed"
-                ? theme.danger
-                : theme.accent;
+              ? botText("已通过", "Accepted")
+              : a.decision === "reject"
+                ? botText("已驳回", "Rejected")
+                : cancelled
+                  ? botText("已取消", "Cancelled")
+                  : failed
+                    ? botText("执行未成功", "Execution unsuccessful")
+                    : a.phase === "blocked"
+                      ? botText("待核对", "Blocked")
+                      : a.phase === "terminal"
+                        ? botText("待验收", "Awaiting review")
+                        : a.phase === "waiting_collaboration"
+                          ? botText("待协作", "Awaiting collaboration")
+                          : a.phase === "waiting_manual"
+                            ? botText("待人工提交", "Awaiting manual result")
+                            : a.phase === "waiting_script"
+                              ? botText("待批准脚本", "Script approval required")
+                              : botText("执行中", "Running");
           return (
             <View
               key={a.id}
@@ -57,20 +82,7 @@ export function WorkflowAttemptHistory({
               ) : null}
               <Text style={{ fontWeight: "600", color: statusColor, fontSize: 14 }}>
                 {a.id === currentAttemptId ? botText("当前版本", "Current version") + " · " : ""}
-                {a.taskKey ? a.taskKey + " · " : ""}v{a.ordinal} ·{" "}
-                {a.supersededAt
-                  ? botText("已失效（保留历史）", "Superseded")
-                  : a.decision === "approve"
-                    ? botText("已通过", "Accepted")
-                    : a.decision === "reject"
-                      ? botText("已驳回", "Rejected")
-                      : a.phase === "failed"
-                        ? botText("失败", "Failed")
-                        : a.phase === "blocked"
-                          ? botText("待核对", "Blocked")
-                          : a.phase === "terminal"
-                            ? botText("待审核", "Review")
-                            : botText("执行中", "Running")}
+                {a.taskKey ? a.taskKey + " · " : ""}v{a.ordinal} · {label}
               </Text>
               {renderDetails?.(a)}
               {a.resultText ? (
@@ -82,7 +94,17 @@ export function WorkflowAttemptHistory({
               ) : null}
               {a.reason ? (
                 <Text style={{ fontSize: 13 }}>
-                  {botText("验收意见", "Review feedback")}: {a.reason}
+                  {a.decision
+                    ? botText("验收意见", "Review feedback")
+                    : botText("执行说明", "Execution details")}
+                  :{" "}
+                  {!a.decision &&
+                  a.reason.includes("Turn failed or required output was unavailable")
+                    ? botText(
+                        "执行失败或未生成要求的成果。",
+                        "Execution failed or required deliverables were unavailable.",
+                      )
+                    : a.reason}
                 </Text>
               ) : null}
               {a.supersededReason ? (

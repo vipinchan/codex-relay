@@ -1,8 +1,9 @@
+import type { Ref } from "react";
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useTheme } from "@/hooks/use-theme";
 import { Tabs } from "expo-router";
 import { Bot, MessageSquare, Settings, Workflow } from "lucide-react-native";
-import { View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { shouldShowDesktopNavigation } from "@/components/chat/workspace-layout";
 const zh = isChineseAppLocale;
@@ -19,6 +20,15 @@ export default function MainTabsLayout() {
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.textSecondary,
         tabBarHideOnKeyboard: true,
+        // Expo Router defaults to borderless Android ripples that can spill
+        // outside the small tab cell. Keep navigation and accessibility props
+        // but use the same subtle press feedback for each of the four tabs.
+        tabBarButton: Platform.OS === "android"
+          ? ({ android_ripple: _ripple, pressColor: _color, pressOpacity: _opacity,
+               hoverEffect: _hover, href: _href, ref, style, ...props }) => (
+              <Pressable {...props} ref={ref as Ref<View>} style={({ pressed }) => [style, pressed && styles.tabPressed]} />
+            )
+          : undefined,
         tabBarStyle: isDesktop
           ? { display: "none" }
           : {
@@ -78,6 +88,7 @@ const styles = StyleSheet.create({
   tabBar: {
     paddingTop: 6,
   },
+  tabPressed: { opacity: 0.78 },
   tabBarLabel: {
     fontSize: 11,
     fontWeight: "600",

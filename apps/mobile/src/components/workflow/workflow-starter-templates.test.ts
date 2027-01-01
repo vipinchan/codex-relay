@@ -13,5 +13,6 @@ it("provides editable PPT and Coding plans with no pre-created BOT or execution"
   expect(new Set([...ppt.stages, ...coding.stages].map((s) => s.producerSlotId)).size).toBe(12);
   const parallel = ppt.stages[4]!.fanout!;
   expect(ppt.stages[parallel.sourceStageIndex]!.outputFiles).toContain(parallel.manifestPath);
-  expect(parallel.concurrencyLimit).toBe(2);
+  expect(parallel.concurrencyLimit).toBe(1);
+  expect(parallel.sessionMode).toBe("shared");
 });

@@ -53,3 +53,30 @@ it("keeps rejected and accepted versions separate, with rejection evidence and e
   expect(html).toContain("Current version");
   expect(html.indexOf("v2")).toBeLessThan(html.indexOf("v1"));
 });
+
+it("does not present an unsuccessful terminal turn as awaiting approval or its error as review feedback", () => {
+  const html = renderToStaticMarkup(
+    <WorkflowAttemptHistory
+      currentAttemptId="retry"
+      attempts={[
+        {
+          id: "retry",
+          ordinal: 2,
+          phase: "terminal",
+          threadId: null,
+          turnId: null,
+          replyId: null,
+          conversationId: "abc",
+          resultDigest: null,
+          resultText: null,
+          decision: null,
+          reason: "Turn failed or required output was unavailable",
+        },
+      ]}
+    />,
+  );
+  expect(html).toContain("Execution unsuccessful");
+  expect(html).toContain("Execution details");
+  expect(html).not.toContain("Awaiting review");
+  expect(html).not.toContain("Review feedback");
+});

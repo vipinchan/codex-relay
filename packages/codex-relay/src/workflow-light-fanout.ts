@@ -44,6 +44,7 @@ export type FanoutTaskState =
   | "reviewing"
   | "waiting_manual"
   | "waiting_script"
+  | "waiting_collaboration"
   | "waiting_review"
   | "accepted"
   | "rejected"
@@ -74,6 +75,7 @@ export function planFanout(
   slots: FanoutTaskSlot[],
   configuredLimit: number,
   control: "running" | "paused" | "cancel_requested" = "running",
+  shared = false,
 ) {
   if (!Number.isInteger(configuredLimit) || configuredLimit < 1 || configuredLimit > 4)
     throw Error("Fan-out concurrency must be between 1 and 4.");
@@ -87,8 +89,9 @@ export function planFanout(
   const blocked = slots.some((s) => blockedStates.has(s.state));
   const allAccepted = slots.every((s) => s.state === "accepted");
   // No new reservations in pause, cancellation, or unknown/failed delivery; only explicit targeted retry may requeue.
+  const held = shared && slots.some((s) => s.state === "waiting_review" || s.state === "waiting_collaboration");
   const ready =
-    control === "running" && !blocked && !allAccepted
+    control === "running" && !blocked && !allAccepted && !held
       ? slots
           .filter((s) => s.state === "pending")
           .slice(0, Math.max(0, configuredLimit - active))
@@ -107,6 +110,8 @@ export function planFanout(
           ? "accepted"
           : blocked
             ? "blocked"
+            : shared && slots.some((s) => s.state === "waiting_collaboration")
+              ? "waiting_collaboration"
             : active || ready.length
               ? "running"
               : slots.some((s) => s.state === "waiting_review")

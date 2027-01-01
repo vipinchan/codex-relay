@@ -187,7 +187,7 @@ export function WorkflowPreflightReview({
                 {botText("<实例ID>", "<instance ID>")}/bots/
                 {botText("<BOT名--ID>", "<BOT name--ID>")}/
                 {preview.kind === "pipeline" && preview.steps.some((s) => s.fanout)
-                  ? botText("[tasks/<任务ID>/]", "[tasks/<task ID>/]")
+                  ? botText("[stages/<阶段ID>/ 或 tasks/<任务ID>/]", "[stages/<stage ID>/ or tasks/<task ID>/]")
                   : ""}
                 sessions/{botText("<会话ID>", "<session ID>")}
               </Text>
@@ -221,7 +221,7 @@ export function WorkflowPreflightReview({
                   ? botText("自动返工上限", "Auto rework limit") + " " + s.autoReworkLimit
                   : undefined,
                 s.fanout
-                  ? botText("并行上限", "Parallel limit") + " " + s.fanout.concurrencyLimit
+                  ? s.fanout.sessionMode==="shared" ? botText("共用会话逐项验收","Shared session, per-task review") : botText("并行上限", "Parallel limit") + " " + s.fanout.concurrencyLimit
                   : undefined,
                 s.reviewerBotId
                   ? "Reviewer: " + preview.roles.find((r) => r.id === s.reviewerBotId)?.name

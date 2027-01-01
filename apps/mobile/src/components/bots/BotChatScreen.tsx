@@ -20,8 +20,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { createAssistantMarkdownStyle } from "@/components/chat/assistant-markdown-presentation";
 import { MessageList } from "@/components/chat/MessageList";
 import { useMessageListController } from "@/components/chat/use-message-list-controller";
-import { AppBottomSheet, SheetActionRow } from "@/components/ui/bottom-sheet";
-import { groupMemberMessages } from "./group-member-session";
+import { groupMemberMessages, groupMemberAvatarRoute } from "./group-member-session";
 import { workflowSessionReturn } from "./workflow-session-navigation";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -123,7 +122,6 @@ export function BotChatScreen({
   const [taskDisclosure, setTaskDisclosure] = useState<{id:string; expanded:boolean}>();
   const taskIsExpanded = (id:string) => taskDisclosure?.id === id ? taskDisclosure.expanded : id === messageId;
   const [focused, setFocused] = useState(false);
-  const [membersOpen, setMembersOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(initialPreview);
   const [markdownPath, setMarkdownPath] = useState<string>();
   const { width } = useWindowDimensions();
@@ -150,7 +148,7 @@ export function BotChatScreen({
     queryKey: ["bot-messages", serverUrl, conversationId],
     queryFn: () => listBotMessages(conversationId),
     refetchInterval: (query) =>
-      query.state.data?.messages.some((message) => message.status === "running") ? 1500 : focused && conversationQuery.data?.kind === "group" ? 3000 : false,
+      query.state.data?.messages.some((message) => message.status === "running") ? 1500 : focused && (conversationQuery.data?.kind === "group" || !!conversationQuery.data?.workflow) ? 3000 : false,
   });
   const timelineKey = `${serverUrl}:${conversationId}:${memberThreadId ?? ""}`;
   const { olderMessages, hasOlder, loadEarlier } = useBotMessageHistory(
@@ -178,8 +176,8 @@ export function BotChatScreen({
   const bindings = useQuery({
     queryKey: ["session-bindings", serverUrl],
     queryFn: listBotSessionBindings,
-    enabled: membersOpen || memberView,
-    refetchInterval: membersOpen || memberView ? 3000 : false,
+    enabled: memberView,
+    refetchInterval: memberView ? 3000 : false,
   });
   const memberWorkspace = memberView
     ? resolveBoundWorkspace(conversation, bindings.data ?? [], memberBotId, memberThreadId)
@@ -342,51 +340,6 @@ export function BotChatScreen({
           {label:tr("工作区预览","Workspace preview"), icon: previewOpen ? "previewHide" : "preview", disabled: !workspacePath, onPress: () => previewOpen ? setPreviewOpen(false) : openWorkspacePreview()},
         ]}
       />
-      {conversation?.kind === "group" && !memberView ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={tr("成员会话", "Member sessions")}
-          onPress={() => setMembersOpen(true)}
-          style={{ padding: 8, alignItems: "center" }}
-        >
-          <Text style={{ color: theme.accent, fontSize: 13 }}>
-            {tr("成员会话", "Member sessions")}
-          </Text>
-        </Pressable>
-      ) : null}
-      <AppBottomSheet
-        visible={membersOpen}
-        onClose={() => setMembersOpen(false)}
-        title={tr("成员会话", "Member sessions")}
-      >
-        {(bindings.data ?? [])
-          .filter((b) => b.conversationId === conversationId && b.kind === "group" && b.threadId)
-          .map((b) => (
-            <SheetActionRow
-              key={b.threadId!}
-              title={b.botName}
-              subtitle={b.workspacePath}
-              accessibilityLabel={b.botName}
-              icon="agentAsterisk"
-              onPress={() => {
-                setMembersOpen(false);
-                router.push({
-                  pathname: "/bot-chat/[conversationId]",
-                  params: {
-                    conversationId,
-                    memberBotId: b.botId,
-                    memberThreadId: b.threadId!,
-                    fromGroup: "1",
-                  },
-                });
-              }}
-            />
-          ))}
-        {bindings.isLoading ? <ActivityIndicator color={accent} /> : null}
-        {bindings.error ? (
-          <Text onPress={() => void bindings.refetch()}>{errorText(bindings.error)}</Text>
-        ) : null}
-      </AppBottomSheet>
       <Content
         {...(plainLayout ? {} : { interpolator: "ios" as const })}
         style={[
@@ -428,6 +381,10 @@ export function BotChatScreen({
                 message={item}
                 bot={bots.find((bot) => bot.id === item.botId)}
                 markdownStyle={markdownStyle}
+                onOpenMember={groupMemberAvatarRoute(item) ? () => {
+                  const route = groupMemberAvatarRoute(item);
+                  if (route) router.push(route);
+                } : undefined}
                 isActiveReply={item.id === activeReplyId}
                 isSource={item.id === messageId}
               />
