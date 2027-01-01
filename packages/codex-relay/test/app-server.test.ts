@@ -32,6 +32,33 @@ describe("CodexAppServerClient shared socket mode", () => {
     vi.unstubAllEnvs();
   });
 
+  it("lists only installed local Codex plugins through the existing app server", async () => {
+    const codexHome = await mkdtemp(join(socketTempRoot, "relay-local-plugins-"));
+    const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");
+    const plugin = { id: "demo@local", name: "demo", installed: true, enabled: true,
+      localVersion: "1.2.0", interface: { displayName: "Demo", shortDescription: "Local plugin" } };
+    const server = await startSharedSocketServer(socketPath, (request) => request.method === "plugin/list" ? {
+      marketplaces: [{name:"local", plugins:[plugin,{id:"not-installed@local",name:"not-installed",installed:false},plugin]}],
+      marketplaceLoadErrors: [],
+    } : {});
+    vi.stubEnv("CODEX_HOME", codexHome);
+    vi.stubEnv("CODEX_RELAY_APP_SERVER_MODE", "socket");
+    const client = new CodexAppServerClient({ startSharedServer: async () => { throw new Error("Expected an existing shared server."); } });
+    try {
+      await expect(client.listLocalInstalledPlugins()).resolves.toEqual([
+        {id:"demo@local",name:"Demo",description:"Local plugin",version:"1.2.0"},
+      ]);
+      expect(server.requests.filter(request=>request.method==="plugin/list")).toEqual([
+        expect.objectContaining({method:"plugin/list",params:{marketplaceKinds:["local"],forceRefetch:false}}),
+      ]);
+      expect(server.requests.some(request=>request.method==="turn/start" || request.method==="thread/start")).toBe(false);
+    } finally {
+      client.close();
+      await server.close();
+      await rm(codexHome,{recursive:true,force:true});
+    }
+  });
+
   it("sends file delivery guidance on new and resumed Relay chat turns", async () => {
     const codexHome = await mkdtemp(join(socketTempRoot, "relay-file-guidance-"));
     const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");

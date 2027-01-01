@@ -16,6 +16,7 @@ import {
 } from "./codex-binary.js";
 import { relayDebugLog } from "./debug-log.js";
 import { relayChatTurnInstructions } from "./relay-chat-instructions.js";
+import { mapLocalInstalledPlugins } from "./plugin-discovery.js";
 
 type JsonRpcServerMessage = {
   id?: number | string;
@@ -438,6 +439,13 @@ export class CodexAppServerClient {
       includeHidden: false,
     });
     return response.data;
+  }
+
+  async listLocalInstalledPlugins() {
+    return mapLocalInstalledPlugins(await this.request<unknown>("plugin/list", {
+      marketplaceKinds: ["local"],
+      forceRefetch: false,
+    }));
   }
 
   async readRateLimits() {

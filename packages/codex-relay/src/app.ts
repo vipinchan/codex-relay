@@ -1015,7 +1015,11 @@ export function createApp(options: AppOptions = {}) {
         c,
         options.pairing,
         secureSessionsByTokenHash,
-        ListBotPluginsResponseSchema.parse({ plugins: await listInstalledCodexPlugins() }),
+        ListBotPluginsResponseSchema.parse({
+          plugins: typeof appServer?.listLocalInstalledPlugins === "function"
+            ? await appServer.listLocalInstalledPlugins()
+            : await listInstalledCodexPlugins(),
+        }),
       );
     } catch (error) {
       return secureJson(
