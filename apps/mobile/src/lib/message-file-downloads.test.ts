@@ -23,6 +23,8 @@ import { expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   cache: "",
+  isMac: false,
+  exportFile: vi.fn<(uri: string) => Promise<boolean>>(),
   prepare: vi.fn<() => Promise<ReturnType<typeof MessageFileResponseSchema.parse>>>(),
   read: vi.fn<
     (offset: number) => Promise<ReturnType<typeof MessageFileChunkResponseSchema.parse>>
@@ -101,6 +103,8 @@ vi.mock("expo-file-system", () => {
     },
   };
 });
+vi.mock("@/components/chat/workspace-layout", () => ({ isMacCatalystPlatform: () => mocks.isMac }));
+vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({ exportVerifiedFile: mocks.exportFile }) }));
 vi.mock("expo-sharing", () => ({ isAvailableAsync: async () => true, shareAsync: mocks.share }));
 vi.mock("./computer-profiles", () => ({ getActiveComputer: () => ({ credentialId: "paired" }) }));
 vi.mock("./codex-relay-api", () => ({
@@ -158,4 +162,10 @@ it("resumes a failed download after an app restart and shares the verified file"
   expect(afterRestart.getMessageFileState(key)?.status).toBe("ready");
   await afterRestart.shareMessageFile(key);
   expect(readFileSync(mocks.share.mock.calls[0]![0]).equals(bytes)).toBe(true);
+  mocks.isMac = true;
+  mocks.exportFile.mockResolvedValue(true);
+  await afterRestart.shareMessageFile(key);
+  expect(mocks.share).toHaveBeenCalledTimes(1);
+  expect(readFileSync(mocks.exportFile.mock.calls[0]![0]).equals(bytes)).toBe(true);
+  mocks.isMac = false;
 });

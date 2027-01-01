@@ -26,6 +26,8 @@ import {
   type Ref,
 } from "react";
 import { Platform, Pressable, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { isMacCatalystPlatform } from "./workspace-layout";
+import { shouldSendFromComposerKey } from "./composer-keyboard";
 import {
   EnrichedMarkdownTextInput,
   type EnrichedMarkdownTextInputInstance,
@@ -1067,6 +1069,11 @@ export const ChatComposer = memo(function ChatComposer({
             onChangeMarkdown={handleInputMarkdownChange}
             onChangeSelection={handleInputSelectionChange}
             onChangeText={handleInputTextChange}
+            onKeyPress={(event) => {
+              if (shouldSendFromComposerKey(event.nativeEvent.key, isMacCatalystPlatform(), canSend && isInputEditable)) {
+                onSend();
+              }
+            }}
             onFocus={() => {
               isInputFocusedRef.current = true;
               lastInputFocusAtRef.current = Date.now();

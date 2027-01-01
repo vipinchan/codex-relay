@@ -3,6 +3,8 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { MessageFileRequest } from "codex-relay/api-schema";
 import { Directory, File, Paths } from "expo-file-system";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
+import { requireOptionalNativeModule } from "expo-modules-core";
+import { isMacCatalystPlatform } from "@/components/chat/workspace-layout";
 
 import { CodexRelayApiError, createMessageFileDownload } from "./codex-relay-api";
 import { getActiveComputer } from "./computer-profiles";
@@ -198,6 +200,12 @@ export async function shareMessageFile(key: string) {
   if (!state.file.exists) {
     removeDirectory(state.directory);
     setState(key, { status: "error", code: "cache_missing" });
+    return;
+  }
+  if (isMacCatalystPlatform()) {
+    const actions = requireOptionalNativeModule<{ exportVerifiedFile(uri: string): Promise<boolean> }>("WorkflowPdfPreview");
+    if (!actions?.exportVerifiedFile) throw new Error("Native file export is unavailable.");
+    if (states.get(key) === state) await actions.exportVerifiedFile(state.file.uri);
     return;
   }
   if (!(await isAvailableAsync())) throw new Error("File sharing is unavailable.");

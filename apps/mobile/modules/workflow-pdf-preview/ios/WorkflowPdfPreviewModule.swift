@@ -3,8 +3,42 @@ import PDFKit
 import UIKit
 
 public final class WorkflowPdfPreviewModule: Module {
+  #if targetEnvironment(macCatalyst)
+  private var exportDelegate: VerifiedFileExportDelegate?
+  #endif
   public func definition() -> ModuleDefinition {
     Name("WorkflowPdfPreview")
+    #if targetEnvironment(macCatalyst)
+    AsyncFunction("exportVerifiedFile") { (uri: String, promise: Promise) in
+      guard self.exportDelegate == nil else {
+        promise.reject("ERR_FILE_EXPORT", "A save dialog is already open.")
+        return
+      }
+      guard let url = URL(string: uri), url.isFileURL,
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+        promise.reject("ERR_FILE_EXPORT", "Invalid verified file URL.")
+        return
+      }
+      let root = cache.appendingPathComponent("message-files", isDirectory: true)
+        .resolvingSymlinksInPath().standardizedFileURL.path
+      let file = url.resolvingSymlinksInPath().standardizedFileURL
+      var isDirectory: ObjCBool = false
+      guard file.path.hasPrefix(root + "/"), FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
+            !isDirectory.boolValue, let presenter = self.appContext?.utilities?.currentViewController() else {
+        promise.reject("ERR_FILE_EXPORT", "Verified file or save window unavailable.")
+        return
+      }
+      let delegate = VerifiedFileExportDelegate(promise: promise) { [weak self] in
+        self?.exportDelegate = nil
+      }
+      self.exportDelegate = delegate
+      let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+      picker.delegate = delegate
+      picker.presentationController?.delegate = delegate
+      picker.shouldShowFileExtensions = true
+      presenter.present(picker, animated: true)
+    }.runOnQueue(.main)
+    #endif
     View(WorkflowPdfPreviewView.self) {
       Events("onLoad", "onError")
       Prop("uri") { (view: WorkflowPdfPreviewView, uri: String) in
@@ -59,3 +93,35 @@ public final class WorkflowPdfPreviewView: ExpoView {
     onLoad(["pageCount": document.pageCount])
   }
 }
+
+#if targetEnvironment(macCatalyst)
+private final class VerifiedFileExportDelegate: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private let promise: Promise
+  private let onFinish: () -> Void
+  private var finished = false
+
+  init(promise: Promise, onFinish: @escaping () -> Void) {
+    self.promise = promise
+    self.onFinish = onFinish
+  }
+
+  private func complete(_ saved: Bool) {
+    guard !finished else { return }
+    finished = true
+    promise.resolve(saved)
+    onFinish()
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    complete(!urls.isEmpty)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    complete(false)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    complete(false)
+  }
+}
+#endif

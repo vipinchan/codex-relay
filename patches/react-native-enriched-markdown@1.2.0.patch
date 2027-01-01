@@ -56,3 +56,61 @@ diff --git a/cpp/enrmrkd/enrmrkd.c b/cpp/enrmrkd/enrmrkd.c
                  /* Intra-word underscore doesn't have special meaning. */
                  if(ch == _T('_')  &&  left_level == 2  &&  right_level == 2) {
                      left_level = 0;
+
+diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
+--- a/ios/input/ENRMInputTextView.mm
++++ b/ios/input/ENRMInputTextView.mm
+@@ -67,6 +67,11 @@
+ 
+ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+ {
++#if TARGET_OS_MACCATALYST
++  if (action == @selector(relaySubmitComposer:) || action == @selector(relayComposerNewline:)) {
++    return self.editable && self.markedTextRange == nil;
++  }
++#endif
+   if (action == @selector(paste:)) {
+     UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+     if (pasteboard.hasStrings || [pasteboard containsPasteboardTypes:@[ kENRMMarkdownPasteboardType ]]) {
+@@ -129,11 +134,38 @@
+ /// through the text-change delegate (see handleListKeyForReplacementRange:).
+ - (NSArray<UIKeyCommand *> *)keyCommands
+ {
+-  return @[
++  NSMutableArray<UIKeyCommand *> *commands = [NSMutableArray arrayWithArray:@[
+     [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:0 action:@selector(enrmIndentList:)],
+     [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:UIKeyModifierShift action:@selector(enrmOutdentList:)],
+-  ];
+-}
++  ]];
++#if TARGET_OS_MACCATALYST
++  if (self.editable && self.markedTextRange == nil) {
++    UIKeyCommand *submit = [UIKeyCommand keyCommandWithInput:@"\r" modifierFlags:0 action:@selector(relaySubmitComposer:)];
++    submit.wantsPriorityOverSystemBehavior = YES;
++    [commands addObject:submit];
++    UIKeyCommand *newline = [UIKeyCommand keyCommandWithInput:@"\r" modifierFlags:UIKeyModifierShift action:@selector(relayComposerNewline:)];
++    newline.wantsPriorityOverSystemBehavior = YES;
++    [commands addObject:newline];
++  }
++#endif
++  return commands;
++}
++
++#if TARGET_OS_MACCATALYST
++- (void)relaySubmitComposer:(UIKeyCommand *)command
++{
++  if (self.markedTextRange == nil && self.editable) {
++    [self.markdownTextInput.inputEventEmitter emitOnKeyPress:@"RelaySubmit"];
++  }
++}
++
++- (void)relayComposerNewline:(UIKeyCommand *)command
++{
++  if (self.markedTextRange == nil && self.editable) {
++    [self insertText:@"\n"];
++  }
++}
++#endif
+ 
+ - (void)enrmIndentList:(UIKeyCommand *)command
+ {

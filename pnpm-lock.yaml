@@ -166,7 +166,7 @@ overrides:
   '@libsql/isomorphic-ws>ws': 8.21.0
 
 patchedDependencies:
-  react-native-enriched-markdown@1.2.0: c9b2c73db5764bbfa4ab4f20b6c8662e228b4214b32312b4e155a092990fffca
+  react-native-enriched-markdown@1.2.0: 95ef4f095e2e2567a912f31c2f825128ae78efe0f07160747a74ed9823fb0b7b
 
 importers:
 
@@ -345,7 +345,7 @@ importers:
         version: link:../../packages/react-native-direct-fetch
       react-native-enriched-markdown:
         specifier: 1.2.0
-        version: 1.2.0(patch_hash=c9b2c73db5764bbfa4ab4f20b6c8662e228b4214b32312b4e155a092990fffca)(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        version: 1.2.0(patch_hash=95ef4f095e2e2567a912f31c2f825128ae78efe0f07160747a74ed9823fb0b7b)(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       react-native-gesture-handler:
         specifier: ~2.32.0
         version: 2.32.0(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
@@ -16805,7 +16805,7 @@ snapshots:
       react-native-reanimated: 4.5.1(react-native-worklets@0.10.1(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       use-latest-callback: 0.2.6(react@19.2.3)
 
-  react-native-enriched-markdown@1.2.0(patch_hash=c9b2c73db5764bbfa4ab4f20b6c8662e228b4214b32312b4e155a092990fffca)(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  react-native-enriched-markdown@1.2.0(patch_hash=95ef4f095e2e2567a912f31c2f825128ae78efe0f07160747a74ed9823fb0b7b)(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       react: 19.2.3
       react-native: 0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.18)(react@19.2.3)
