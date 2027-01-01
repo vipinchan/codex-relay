@@ -60,6 +60,12 @@ describe("ordinary workflow template and run", () => {
       stages: stages.map((stage) => ({ ...stage, state: "pending" })),
     });
     expect((await (await app.request(`/v1/workflow/runs/${run.id}`)).json()).run).toEqual(run);
+    const capacity = await app.request(`/v1/workflow/runs/${run.id}/storage`);
+    expect(capacity.status).toBe(200);
+    expect((await capacity.json()).storage).toMatchObject({ managed: { files: 0, indexedBytes: 0 }, outputVersions: 0, historicalVersions: 0, captureMaxFiles: 30 });
+    expect((await app.request("/v1/workflow/runs/missing/storage")).status).toBe(404);
+    expect((await (await app.request(`/v1/workflow/runs/${run.id}`)).json()).run).toEqual(run);
+
     expect((await post(`/v1/bots/${bot.id}/archive`, {})).status).toBe(409);
     const repeated = await post("/v1/workflow/runs", {
       requestId: "run-1",

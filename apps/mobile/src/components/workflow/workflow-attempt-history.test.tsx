@@ -80,3 +80,29 @@ it("does not present an unsuccessful terminal turn as awaiting approval or its e
   expect(html).not.toContain("Awaiting review");
   expect(html).not.toContain("Review feedback");
 });
+
+it("identifies the separate current versions of parallel tasks", () => {
+  const base = {
+    phase: "terminal" as const,
+    threadId: null,
+    turnId: null,
+    replyId: null,
+    conversationId: "abc",
+    resultDigest: null,
+    resultText: null,
+    decision: "approve" as const,
+    reason: null,
+  };
+  const html = renderToStaticMarkup(
+    <WorkflowAttemptHistory
+      currentAttemptIds={["a1", "b1"]}
+      attempts={[
+        { ...base, id: "old", ordinal: 1, taskKey: "P01", supersededAt: "2027-01-01" },
+        { ...base, id: "a1", ordinal: 2, taskKey: "P01" },
+        { ...base, id: "b1", ordinal: 1, taskKey: "P02" },
+      ]}
+    />,
+  );
+  expect(html.match(/Current version/g)).toHaveLength(2);
+  expect(html).toContain("Superseded");
+});

@@ -2497,6 +2497,12 @@ export function createApp(options: AppOptions = {}) {
       runs: await (await botStore).workflow.listRuns(),
     }),
   );
+  app.get("/v1/workflow/runs/:id/storage", async (c) => {
+    const storage = await (await botStore).workflow.getStorageSummary(c.req.param("id"));
+    return secureJson(c, options.pairing, secureSessionsByTokenHash,
+      storage ? { storage } : apiError("not_found", "Workflow run not found."),
+      storage ? 200 : 404);
+  });
   app.get("/v1/workflow/runs/:id", async (c) => {
     const run = await (await botStore).workflow.getRun(c.req.param("id"));
     return secureJson(

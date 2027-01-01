@@ -123,17 +123,41 @@ export function formatArtifactSize(size: number) {
 // Workflow state is authoritative. A completed turn is not a passed gate.
 export function workflowStageNextAction(state: string): [string, string] {
   const actions: Record<string, [string, string]> = {
-    waiting_review: ["请审核本阶段产物；需要补充内容可返回协作，不合格则驳回返工。", "Review the deliverables; approve only when issues are resolved, or request revision."],
-    waiting_collaboration: ["进入节点会话沟通需求；完成后由你提交验收。", "Discuss requirements in the stage session, then submit for review."],
-    running: ["BOT 正在执行，等待产物或打开会话查看进度。", "The BOT is running. Wait for deliverables or open the session for progress."],
+    waiting_review: [
+      "请审核本阶段产物；需要补充内容可返回协作，不合格则驳回返工。",
+      "Review the deliverables; approve only when issues are resolved, or request revision.",
+    ],
+    waiting_collaboration: [
+      "进入节点会话沟通需求；完成后由你提交验收。",
+      "Discuss requirements in the stage session, then submit for review.",
+    ],
+    running: [
+      "BOT 正在执行，等待产物或打开会话查看进度。",
+      "The BOT is running. Wait for deliverables or open the session for progress.",
+    ],
     reviewing: ["等待评审 BOT 完成审核。", "Wait for the reviewing BOT."],
-    waiting_manual: ["提交本阶段人工产物，再进行验收。", "Submit the manual deliverable for review."],
-    waiting_script: ["检查脚本与权限，再批准执行。", "Review the script and permissions before approving execution."],
-    accepted: ["本阶段已验收；如需修改，可修订并查看受影响的下游节点。", "Stage accepted. Revise it if necessary and review downstream impact."],
+    waiting_manual: [
+      "提交本阶段人工产物，再进行验收。",
+      "Submit the manual deliverable for review.",
+    ],
+    waiting_script: [
+      "检查脚本与权限，再批准执行。",
+      "Review the script and permissions before approving execution.",
+    ],
+    accepted: [
+      "本阶段已验收；如需修改，可修订并查看受影响的下游节点。",
+      "Stage accepted. Revise it if necessary and review downstream impact.",
+    ],
     rejected: ["根据驳回意见返工。", "Revise according to the rejection reason."],
     failed: ["查看失败原因，再决定是否重试。", "Inspect the failure before retrying."],
-    blocked: ["核对原执行结果，禁止盲目重复提交。", "Reconcile the original execution before retrying."],
-    pending: ["等待前序阶段通过，尚无产物。", "Wait for previous stages to pass; no deliverables yet."],
+    blocked: [
+      "核对原执行结果，禁止盲目重复提交。",
+      "Reconcile the original execution before retrying.",
+    ],
+    pending: [
+      "等待前序阶段通过，尚无产物。",
+      "Wait for previous stages to pass; no deliverables yet.",
+    ],
     cancelled: ["本阶段已取消。", "Stage cancelled."],
   };
   return actions[state] ?? ["等待工作流状态更新。", "Wait for the workflow to update."];
@@ -147,4 +171,23 @@ export function workflowStageProgressColor(
   if (state === "accepted") return theme.successStrong;
   if (["failed", "blocked", "rejected"].includes(state)) return theme.dangerStrong;
   return theme.borderStrong;
+}
+
+const runStateLabels: Record<string, [string, string]> = {
+  draft: ["草稿", "Draft"],
+  running: ["执行中", "Running"],
+  waiting_review: ["待验收", "Review"],
+  waiting_collaboration: ["待协作 / 提交", "Awaiting collaboration"],
+  waiting_manual: ["待人工提交", "Waiting for manual result"],
+  waiting_script: ["待批准脚本", "Script approval required"],
+  completed: ["已完成", "Completed"],
+  blocked: ["已阻塞", "Blocked"],
+  cancelled: ["已取消", "Cancelled"],
+  paused: ["已暂停", "Paused"],
+  pause_requested: ["当前阶段结束后暂停", "Pausing at stage boundary"],
+  cancel_requested: ["取消中，等待 Codex 终态", "Cancelling; waiting for Codex"],
+};
+export function workflowStateLabel(state: string, localize: (zh: string, en: string) => string) {
+  const label = runStateLabels[state];
+  return label ? localize(...label) : state;
 }

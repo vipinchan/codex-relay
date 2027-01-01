@@ -10,21 +10,25 @@ export function WorkflowAttemptHistory({
   attempts,
   focusedAttemptId,
   currentAttemptId,
+  currentAttemptIds,
   renderDetails,
 }: {
   attempts: WorkflowLightHistoryAttempt[];
   focusedAttemptId?: string;
   currentAttemptId?: string;
+  currentAttemptIds?: string[];
   renderDetails?: (attempt: WorkflowLightHistoryAttempt) => ReactNode;
 }) {
   const theme = useTheme();
   const [technicalId, setTechnicalId] = useState<string | null>(null);
+  const isCurrent = (id: string) =>
+    id === currentAttemptId || (currentAttemptIds ?? []).includes(id);
   return (
     <View style={{ gap: 12, padding: 8 }}>
       {[...attempts]
         .sort(
           (a, b) =>
-            Number(b.id === currentAttemptId) - Number(a.id === currentAttemptId) ||
+            Number(isCurrent(b.id)) - Number(isCurrent(a.id)) ||
             (a.taskKey || b.taskKey
               ? (a.taskKey ?? "").localeCompare(b.taskKey ?? "") || b.ordinal - a.ordinal
               : b.ordinal - a.ordinal),
@@ -81,7 +85,7 @@ export function WorkflowAttemptHistory({
                 <Text>{botText("当前关联会话版本", "Linked session version")}</Text>
               ) : null}
               <Text style={{ fontWeight: "600", color: statusColor, fontSize: 14 }}>
-                {a.id === currentAttemptId ? botText("当前版本", "Current version") + " · " : ""}
+                {isCurrent(a.id) ? botText("当前版本", "Current version") + " · " : ""}
                 {a.taskKey ? a.taskKey + " · " : ""}v{a.ordinal} · {label}
               </Text>
               {renderDetails?.(a)}

@@ -17,9 +17,12 @@ type QueryableDatabase = {
   prepare(sql: string): PreparedStatement;
 };
 
+type ReadQueryableDatabase = { prepare(sql: string): Pick<PreparedStatement, "all" | "get"> };
+
 type Database = QueryableDatabase & {
   exec(sql: string): Promise<void>;
   transaction<T>(callback: (database: QueryableDatabase) => Promise<T>): () => Promise<T>;
+  readTransaction<T>(callback: (database: ReadQueryableDatabase) => Promise<T>): () => Promise<T>;
 };
 
 export function connect(path: string): Database {
@@ -38,6 +41,38 @@ export function connect(path: string): Database {
       : client;
   const database = createQueryableDatabase(executor);
 
+  function runTransaction<T>(
+    callback: (database: QueryableDatabase) => Promise<T>,
+    mode: "read" | "write",
+  ) {
+    if (path === ":memory:") {
+      const transactionDatabase = createQueryableDatabase(client);
+      return () =>
+        lock(async () => {
+          await client.execute(mode === "write" ? "BEGIN IMMEDIATE" : "BEGIN DEFERRED");
+          try {
+            const result = await callback(transactionDatabase);
+            await client.execute("COMMIT");
+            return result;
+          } catch (error) {
+            await client.execute("ROLLBACK");
+            throw error;
+          }
+        });
+    }
+
+    return async () => {
+      const transaction = await client.transaction(mode);
+      try {
+        const result = await callback(createQueryableDatabase(transaction));
+        await transaction.commit();
+        return result;
+      } finally {
+        transaction.close();
+      }
+    };
+  }
+
   return {
     ...database,
     exec(sql) {
@@ -46,32 +81,10 @@ export function connect(path: string): Database {
         : client.executeMultiple(sql);
     },
     transaction(callback) {
-      if (path === ":memory:") {
-        const transactionDatabase = createQueryableDatabase(client);
-        return () =>
-          lock(async () => {
-            await client.execute("BEGIN IMMEDIATE");
-            try {
-              const result = await callback(transactionDatabase);
-              await client.execute("COMMIT");
-              return result;
-            } catch (error) {
-              await client.execute("ROLLBACK");
-              throw error;
-            }
-          });
-      }
-
-      return async () => {
-        const transaction = await client.transaction("write");
-        try {
-          const result = await callback(createQueryableDatabase(transaction));
-          await transaction.commit();
-          return result;
-        } finally {
-          transaction.close();
-        }
-      };
+      return runTransaction(callback, "write");
+    },
+    readTransaction(callback) {
+      return runTransaction(callback, "read");
     },
   };
 }

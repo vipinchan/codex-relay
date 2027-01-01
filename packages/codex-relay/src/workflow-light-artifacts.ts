@@ -1,4 +1,6 @@
 import {
+  WORKFLOW_ARTIFACT_SET_MAX_BYTES,
+  WORKFLOW_ARTIFACT_SET_MAX_FILES,
   WORKFLOW_MANUAL_UPLOAD_FILE_MAX_BYTES,
   WORKFLOW_MANUAL_UPLOAD_TOTAL_MAX_BYTES,
   type WorkflowManualUpload,
@@ -7,7 +9,8 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve, isAbsolute } from "node:path";
-const MAX_BYTES = 128 * 1024 * 1024;
+import { requireWorkflowCapacity } from "./workflow/storage-capacity.js";
+const MAX_BYTES = WORKFLOW_ARTIFACT_SET_MAX_BYTES;
 export type WorkflowArtifact = { path: string; size: number; sha256: string; snapshotPath: string };
 export function validArtifactPath(path: string) {
   return (
@@ -25,7 +28,7 @@ export async function captureWorkflowArtifacts(
 ): Promise<WorkflowArtifact[]> {
   if (!paths.length) return [];
   if (
-    paths.length > 30 ||
+    paths.length > WORKFLOW_ARTIFACT_SET_MAX_FILES ||
     new Set(paths).size !== paths.length ||
     paths.some((p) => !validArtifactPath(p))
   )
@@ -45,6 +48,7 @@ export async function captureWorkflowArtifacts(
         const stat = await input.stat();
         if (!stat.isFile() || stat.size > MAX_BYTES - total)
           throw Error("Declared artifact is not a regular file or exceeds the 128 MiB set limit");
+        await requireWorkflowCapacity(destination, stat.size);
         const snapshotPath = join(bundle, String(index));
         const output = await open(snapshotPath, "wx", 0o400);
         const hash = createHash("sha256");
@@ -137,8 +141,9 @@ export async function captureManualUploads(
       throw Error("Manual upload is invalid or exceeds size limit.");
     return { path, bytes };
   });
-  const dest = await realpath(destinationDir),
-    bundle = await mkdtemp(join(dest, "upload-"));
+  const dest = await realpath(destinationDir);
+  await requireWorkflowCapacity(dest, total);
+  const bundle = await mkdtemp(join(dest, "upload-"));
   try {
     const results: WorkflowArtifact[] = [];
     for (const [i, { path, bytes }] of decoded.entries()) {
@@ -169,7 +174,7 @@ export async function captureManualUploads(
 export async function inspectWorkflowMaterials(root: string, paths: string[]) {
   if (!paths.length) return [];
   if (
-    paths.length > 30 ||
+    paths.length > WORKFLOW_ARTIFACT_SET_MAX_FILES ||
     new Set(paths).size !== paths.length ||
     paths.some((p) => !validArtifactPath(p))
   )

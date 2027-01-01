@@ -46,6 +46,7 @@ import {
   WorkflowLightTemplateResponseSchema,
   WorkflowLightRunsResponseSchema,
   WorkflowLightRunResponseSchema,
+  WorkflowStorageSummaryResponseSchema,
   WorkflowLightAttemptsResponseSchema,
   WorkflowArtifactPreviewSchema,
   WorkflowManualSubmitSchema,
@@ -863,6 +864,10 @@ export async function deleteWorkflowTemplateDraft(
 export async function listWorkflowRuns() {
   return (await request(workflowPath + "/runs", undefined, WorkflowLightRunsResponseSchema.parse))
     .runs;
+}
+export async function getWorkflowStorageSummary(id: string) {
+  return (await request(workflowPath + "/runs/" + encodeURIComponent(id) + "/storage", undefined,
+    WorkflowStorageSummaryResponseSchema.parse)).storage;
 }
 export async function getWorkflowRun(id: string) {
   return (

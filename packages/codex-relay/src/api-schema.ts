@@ -2507,13 +2507,40 @@ export function workflowOutputPathsDisjoint(paths: string[]) {
     return pieces.every((_, i) => i === 0 || !seen.has(pieces.slice(0, i).join("/")));
   });
 }
+// Snapshot set limits are shared by capture, validation and storage presentation.
+export const WORKFLOW_ARTIFACT_SET_MAX_BYTES = 128 * 1024 * 1024;
+export const WORKFLOW_ARTIFACT_SET_MAX_FILES = 30;
+const WorkflowStorageCountSchema = z.object({
+  files: z.number().int().nonnegative(),
+  indexedBytes: z.number().int().nonnegative(),
+});
+export const WorkflowStorageSummarySchema = z.object({
+  inputs: WorkflowStorageCountSchema,
+  outputs: WorkflowStorageCountSchema,
+  historicalOutputs: WorkflowStorageCountSchema,
+  acceptedOutputs: WorkflowStorageCountSchema,
+  supplemental: WorkflowStorageCountSchema,
+  managed: WorkflowStorageCountSchema,
+  outputVersions: z.number().int().nonnegative(),
+  historicalVersions: z.number().int().nonnegative(),
+  stageVersions: z.array(z.object({
+    stageId: z.string(), total: z.number().int().nonnegative(), historical: z.number().int().nonnegative(), historicalAttemptIds: z.array(z.string()),
+  })),
+  availableBytes: z.number().int().nonnegative().nullable(),
+  captureMaxBytes: z.literal(WORKFLOW_ARTIFACT_SET_MAX_BYTES),
+  captureMaxFiles: z.literal(WORKFLOW_ARTIFACT_SET_MAX_FILES),
+  manualUploadMaxBytes: z.number().int().positive(),
+  manualUploadFileMaxBytes: z.number().int().positive(),
+});
+export type WorkflowStorageSummary = z.infer<typeof WorkflowStorageSummarySchema>;
+export const WorkflowStorageSummaryResponseSchema = z.object({ storage: WorkflowStorageSummarySchema });
 export const WorkflowArtifactSchema = z.object({
   path: ArtifactRelativePathSchema,
   size: z
     .number()
     .int()
     .nonnegative()
-    .max(128 * 1024 * 1024),
+    .max(WORKFLOW_ARTIFACT_SET_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   snapshotPath: z.string().min(1),
 });

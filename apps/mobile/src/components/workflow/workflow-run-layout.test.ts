@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   currentWorkflowStage,
+  filterWorkflowHistory,
   stageArtifactCount,
   selectedWorkflowTask,
 } from "./workflow-run-layout";
@@ -31,4 +32,17 @@ describe("workflow run layout", () => {
     expect(selectedWorkflowTask(stages[0]!.tasks, "t1")).toBeUndefined();
     expect(selectedWorkflowTask(stages[1]!.tasks, "t2")?.id).toBe("t2");
   });
+});
+
+it("historical artifact list excludes current attempts and empty failures by exact indexed IDs", () => {
+  const items = [
+    { id: "a0", taskKey: "P01" },
+    { id: "a1", taskKey: "P01" },
+    { id: "a2", taskKey: "P02" },
+    { id: "a3" },
+  ];
+  expect(filterWorkflowHistory(items, undefined, ["a0"])).toEqual([items[0]]);
+  expect(filterWorkflowHistory(items, "P01")).toEqual([items[0], items[1]]);
+  expect(filterWorkflowHistory(items, undefined, [])).toEqual([]);
+  expect(filterWorkflowHistory(items)).toEqual(items);
 });

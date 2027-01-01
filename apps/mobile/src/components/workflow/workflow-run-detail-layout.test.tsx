@@ -6,6 +6,9 @@ const state = vi.hoisted(() => ({
   width: 1280,
   cursor: 0,
   hooks: [] as any[],
+  storage: undefined as any,
+  storageError: undefined as any,
+  historyAttempts: [] as any[],
   actions: {} as Record<string, () => void>,
   run: {
     id: "run",
@@ -133,12 +136,32 @@ vi.mock("@/components/bots/bot-ui", () => ({
   },
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: ({ queryKey }: any) => ({ data: queryKey[0] === "workflow-run" ? state.run : [] }),
+  useQuery: ({ queryKey }: any) => ({
+    data:
+      queryKey[0] === "workflow-run"
+        ? state.run
+        : queryKey[0] === "workflow-storage"
+          ? state.storage
+          : queryKey[0] === "workflow-stage-history"
+            ? state.historyAttempts
+            : [],
+    error: queryKey[0] === "workflow-storage" ? state.storageError : undefined,
+    refetch: vi.fn(),
+  }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@/lib/codex-relay-api", () => ({
+  CodexRelayApiError: class extends Error {
+    constructor(
+      message: string,
+      public status: number,
+    ) {
+      super(message);
+    }
+  },
   getCodexRelayCacheIdentity: () => "test",
   getWorkflowRun: vi.fn(),
+  getWorkflowStorageSummary: vi.fn(),
   updateWorkflowRunMetadata: vi.fn(),
   setWorkflowRunArchived: vi.fn(),
   previewWorkflowRevision: vi.fn(),
@@ -151,7 +174,6 @@ vi.mock("@/lib/codex-relay-api", () => ({
 }));
 vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: (ops: any) => ops }));
 vi.mock("./manual-upload-picker", () => ({ pickManualUpload: vi.fn() }));
-vi.mock("./WorkflowHome", () => ({ workflowStateLabel: (s: string) => s }));
 vi.mock("./WorkflowArtifactScreen", () => ({
   WorkflowArtifactScreen: ({ attemptId, index }: any) => (
     <span>
@@ -160,8 +182,12 @@ vi.mock("./WorkflowArtifactScreen", () => ({
   ),
 }));
 vi.mock("./WorkflowAggregateResult", () => ({ WorkflowAggregateResult: () => null }));
-vi.mock("./WorkflowAttemptHistory", () => ({ WorkflowAttemptHistory: () => "History versions" }));
+vi.mock("./WorkflowAttemptHistory", () => ({
+  WorkflowAttemptHistory: ({ attempts }: any) =>
+    "History versions " + attempts.map((a: any) => a.id).join(","),
+}));
 import { WorkflowRunDetail } from "./WorkflowRunDetail";
+import { CodexRelayApiError } from "@/lib/codex-relay-api";
 const render = (props: Partial<React.ComponentProps<typeof WorkflowRunDetail>> = {}) => {
   state.cursor = 0;
   state.actions = {};
@@ -170,6 +196,9 @@ const render = (props: Partial<React.ComponentProps<typeof WorkflowRunDetail>> =
 beforeEach(() => {
   state.hooks = [];
   state.width = 1280;
+  state.storage = undefined;
+  state.storageError = undefined;
+  state.historyAttempts = [];
 });
 it("opens current stage only, then one task and its desktop file preview, and returns to the list", () => {
   const initial = render();
@@ -393,4 +422,56 @@ it("puts real review candidate files before explicit approval, and only opens re
     Object.assign(stage, old);
     state.run.state = oldState;
   }
+});
+
+it("presents capacity and historical versions only in instance files, with original files still previewable", () => {
+  state.width = 390;
+  const metric = { files: 2, indexedBytes: 200 };
+  state.storage = {
+    inputs: metric,
+    outputs: metric,
+    historicalOutputs: metric,
+    acceptedOutputs: metric,
+    supplemental: metric,
+    managed: metric,
+    outputVersions: 3,
+    historicalVersions: 1,
+    availableBytes: 100,
+    captureMaxBytes: 134217728,
+    captureMaxFiles: 30,
+    manualUploadMaxBytes: 8388608,
+    manualUploadFileMaxBytes: 4194304,
+    stageVersions: [{ stageId: "g4", total: 3, historical: 1, historicalAttemptIds: ["a0"] }],
+  };
+  expect(render()).not.toContain("Artifact storage");
+  state.actions.title!();
+  render();
+  state.actions["Workspace files"]!();
+  const files = render();
+  expect(files).toContain("Artifact storage");
+  expect(files).toContain("Workspace free space is below the capture limit");
+  expect(files).toContain("Historical artifact versions");
+  expect(files).toContain("P01.png");
+  state.historyAttempts = [{ id: "a0" }, { id: "a1" }, { id: "failed-without-artifact" }];
+  state.actions["Historical artifact versions · 1"]!();
+  render();
+  state.actions["View history"]!();
+  const history = render();
+  expect(history).toContain("History versions a0");
+  expect(history).not.toContain("failed-without-artifact");
+  expect(history).not.toContain("History versions a0,a1");
+});
+
+it("shows retry for actual storage errors while leaving old server 404 compatible", () => {
+  state.width = 390;
+  render();
+  state.actions.title!();
+  render();
+  state.actions["Workspace files"]!();
+  state.storageError = new CodexRelayApiError("network", 503, undefined);
+  expect(render()).toContain("Storage statistics unavailable");
+  state.storageError = new CodexRelayApiError("not found", 404, undefined);
+  const old = render();
+  expect(old).not.toContain("Storage statistics unavailable");
+  expect(old).toContain("P01.png");
 });

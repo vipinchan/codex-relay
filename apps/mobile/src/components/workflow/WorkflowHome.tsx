@@ -24,7 +24,7 @@ import {
   listWorkflowTemplates,
 } from "@/lib/codex-relay-api";
 
-import { workflowStageProgressColor } from "./workflow-presentation";
+import { workflowStageProgressColor, workflowStateLabel } from "./workflow-presentation";
 import { WorkflowGroups, WorkflowGroupTemplates } from "./WorkflowGroups";
 import {
   workflowMatchesFilter,
@@ -35,24 +35,6 @@ import {
   type WorkflowRunFilter,
 } from "./workflow-run-filter";
 
-const labels: Record<string, [string, string]> = {
-  draft: ["草稿", "Draft"],
-  running: ["执行中", "Running"],
-  waiting_review: ["待验收", "Review"],
-  waiting_collaboration: ["待协作 / 提交", "Awaiting collaboration"],
-  waiting_manual: ["待人工提交", "Waiting for manual result"],
-  waiting_script: ["待批准脚本", "Script approval required"],
-  completed: ["已完成", "Completed"],
-  blocked: ["已阻塞", "Blocked"],
-  cancelled: ["已取消", "Cancelled"],
-  paused: ["已暂停", "Paused"],
-  pause_requested: ["当前阶段结束后暂停", "Pausing at stage boundary"],
-  cancel_requested: ["取消中，等待 Codex 终态", "Cancelling; waiting for Codex"],
-};
-export function workflowStateLabel(state: string) {
-  const label = labels[state];
-  return label ? botText(...label) : state;
-}
 export function WorkflowHome({ detailContent, initialMode, initialAttention }: { detailContent?: ReactNode; initialMode?: "runs" | "templates"; initialAttention?: boolean } = {}) {
   const theme = useTheme();
   const desktop = useDesktopNavigation();
@@ -150,7 +132,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
   const renderRun = (r: NonNullable<typeof runs.data>[number]) => {
     const done = r.stages.filter((s) => s.state === "accepted").length;
     const current = r.stages.find((s) => s.state !== "accepted") ?? r.stages.at(-1);
-    const state = r.archivedAt ? botText("已归档", "Archived") : workflowStateLabel(r.state);
+    const state = r.archivedAt ? botText("已归档", "Archived") : workflowStateLabel(r.state, botText);
     const stateColor = r.archivedAt
       ? theme.textSecondary
       : r.state === "completed"
@@ -505,7 +487,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
                         r.templateVersion,
                       current?.name ?? "—",
                       (r.archivedAt ? botText("已归档", "Archived") + " · " : "") +
-                        workflowStateLabel(r.state),
+                        workflowStateLabel(r.state, botText),
                       done + "/" + r.stages.length,
                     ],
                     statusColumn: 3,
