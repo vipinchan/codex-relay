@@ -9,8 +9,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/themed-text";
 import { AppBottomSheet, SheetActionRow } from "@/components/ui/bottom-sheet";
-import type { AppIconName } from "@/components/ui/icon";
-import { Icon } from "@/components/ui/icon";
+import {
+  type AppIconName,
+  Icon,
+} from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Fonts, Spacing } from "@/constants/theme";
 import { hapticSelection } from "@/lib/haptics";

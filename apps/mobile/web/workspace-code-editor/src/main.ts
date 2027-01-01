@@ -1,7 +1,7 @@
 import { shikiToMonaco } from "@shikijs/monaco";
 import { linkBridge } from "@webview-bridge/web";
 import * as monaco from "monaco-editor-core";
-import { createHighlighter } from "shiki";
+import { createWorkspaceCodeHighlighter, supportedLanguages } from "./highlighter";
 
 import { appearanceLight } from "../../../src/constants/appearance";
 import { applyWorkspaceWebTheme, createWorkspaceWebTheme, type WorkspaceWebTheme } from "./theme";
@@ -43,30 +43,6 @@ const bridge = linkBridge<WorkspaceCodeEditorBridge, WorkspaceCodeEditorPostMess
   },
 });
 
-const supportedLanguages = [
-  "bash",
-  "css",
-  "diff",
-  "dockerfile",
-  "go",
-  "html",
-  "java",
-  "javascript",
-  "json",
-  "jsx",
-  "kotlin",
-  "markdown",
-  "python",
-  "ruby",
-  "rust",
-  "shellscript",
-  "swift",
-  "tsx",
-  "typescript",
-  "xml",
-  "yaml",
-] as const;
-
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let currentState = defaultEditorState;
 let isApplyingNativeValue = false;
@@ -102,10 +78,7 @@ async function initializeEditor() {
       monaco.languages.register({ id: languageId });
     }
 
-    const highlighter = await createHighlighter({
-      langs: [...supportedLanguages],
-      themes: ["github-light-default", "github-dark-default"],
-    });
+    const highlighter = await createWorkspaceCodeHighlighter();
     shikiToMonaco(highlighter, monaco);
 
     const state = currentState;

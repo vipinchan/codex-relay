@@ -8,9 +8,9 @@ import {
   type FanoutTaskState,
 } from "./workflow-light-fanout.js";
 import { randomUUID, createHash } from "node:crypto";
-import { BotSchema, type Bot } from "./api-schema.js";
-import type { connect } from "./libsql-database.js";
 import {
+  BotSchema,
+  type Bot,
   WorkflowLightRunSchema,
   WorkflowLightTaskRunSchema,
   WorkflowRunEventSchema,
@@ -38,6 +38,7 @@ import {
   type WorkflowLightRunCreate,
   type WorkflowLightDecision,
 } from "./api-schema.js";
+import type { connect } from "./libsql-database.js";
 import {
   inspectWorkflowMaterials,
   verifyWorkflowArtifacts,
@@ -311,7 +312,7 @@ export async function createWorkflowLightStore(db: DB) {
   ])
     if (!attemptCols.some((c) => c.name === column))
       await db.exec(`ALTER TABLE workflow_light_attempts ADD COLUMN ${column} ${type}`);
-  // Light branch migrations retain prior stage/attempt IDs and allow non-Agent attempts without fake conversation IDs.
+  // Retain prior stage/attempt IDs; non-Agent attempts do not create conversations.
   if (attemptCols.some((c) => c.name === "conversation_id" && Number(c.notnull) === 1)) {
     await db.transaction(async (tx) => {
       for (const sql of `CREATE TABLE workflow_light_attempts_nullable (
@@ -464,7 +465,6 @@ export async function createWorkflowLightStore(db: DB) {
     }
     if (stage.fanout_manifest_digest || stageDefinition.fanout) {
       const batch = await claimFanoutTasksIn(tx, runId, stageId);
-      // Internal only until task terminal/review/cancel integration is completed; no public materialization endpoint.
       return batch[0] ? { ...batch[0], siblings: batch.slice(1) } : undefined;
     }
 

@@ -1,4 +1,4 @@
-import { appLocale, isChineseAppLocale } from "@/lib/app-locale";
+import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useSelector } from "@legendapp/state/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -240,7 +240,6 @@ export function ConversationsHome({
     );
   }
 
-  const locale = appLocale;
   const zh = isChineseAppLocale;
 
   const bindings = useQuery({

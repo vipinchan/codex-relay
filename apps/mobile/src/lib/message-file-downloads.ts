@@ -59,7 +59,7 @@ function removeDirectory(directory?: Directory) {
   try {
     if (directory?.exists) directory.delete();
   } catch {
-    return;
+    // Best-effort cache cleanup.
   }
 }
 

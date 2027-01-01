@@ -1,9 +1,11 @@
 import { buildBotRows } from "./bot-timeline";
-import type { InputAnswerKind } from "codex-relay/api-schema";
+import type {
+  InputAnswerKind,
+  BotMessage,
+} from "codex-relay/api-schema";
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BotMessage } from "codex-relay/api-schema";
 import { useFocusEffect } from "expo-router";
 import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { useCallback, useMemo, useRef, useState } from "react";

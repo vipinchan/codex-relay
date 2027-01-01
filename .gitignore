@@ -51,6 +51,7 @@ app-example
 /android
 apps/mobile/ios/
 apps/mobile/android/
+apps/mobile/modules/*/android/build/
 .omx/
 # hot-updater
 .hot-updater/output

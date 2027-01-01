@@ -1,18 +1,19 @@
-import type { InputAnswerKind } from "codex-relay/api-schema";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { useSelector } from "@legendapp/state/react";
 import { useQuery } from "@tanstack/react-query";
-import type {
-  AgentSkill,
-  ContextWindowUsage,
-  ListWorkspaceFilesResponse,
-  PendingInputRequest,
-  RateLimitBucket,
-  ThreadCollaborationMode,
-  ThreadGoal,
+import {
+  type InputAnswerKind,
+  type AgentSkill,
+  type ContextWindowUsage,
+  type ListWorkspaceFilesResponse,
+  type PendingInputRequest,
+  type RateLimitBucket,
+  type ThreadCollaborationMode,
+  type ThreadGoal,
+  promptSkillMentionLabel,
+  promptSkillMentionTextCandidates,
 } from "codex-relay/api-schema";
-import { promptSkillMentionLabel, promptSkillMentionTextCandidates } from "codex-relay/api-schema";
 import { Image } from "expo-image";
 import {
   memo,

@@ -49,8 +49,7 @@ export async function dfetchStream(
   }
 }
 
-// Native files do not exist on web. A dedicated browser download/cache path is
-// required before accepting this feature; do not pretend a file was written.
+// Browser downloads use their own path, not the native file cache.
 export async function dfetchDownload(): Promise<never> {
   throw new Error("Browser cannot write a native file cache path");
 }

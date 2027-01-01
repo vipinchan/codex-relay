@@ -1,6 +1,10 @@
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
-import type { ChatMessage, ThreadMessageDetailField } from "codex-relay/api-schema";
+import type {
+  ChatMessage,
+  ThreadMessageDetailField,
+  InputAnswerKind,
+} from "codex-relay/api-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
@@ -21,7 +25,6 @@ import {
 import { hapticSelection, hapticSuccess, hapticWarning } from "@/lib/haptics";
 import { markMessageApprovalResolvedState } from "@/lib/server-state";
 import { InputRequestSheet } from "./InputRequestSheet";
-import type { InputAnswerKind } from "codex-relay/api-schema";
 import { inputRequestQuestions, inputRequestResolutionLabel } from "./input-request-answers";
 
 const INLINE_PATCH_LINE_LIMIT = 48;

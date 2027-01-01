@@ -20,8 +20,10 @@ import {
   SheetSelectedDot,
 } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import type { AppIconName } from "@/components/ui/icon";
-import { Icon } from "@/components/ui/icon";
+import {
+  type AppIconName,
+  Icon,
+} from "@/components/ui/icon";
 import { Text as UiText } from "@/components/ui/text";
 import { Fonts, Spacing } from "@/constants/theme";
 import { hapticSelection } from "@/lib/haptics";

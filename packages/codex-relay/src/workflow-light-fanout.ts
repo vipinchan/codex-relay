@@ -3,7 +3,6 @@ import { z } from "zod";
 import { ArtifactRelativePathSchema, workflowOutputPathsDisjoint } from "./api-schema.js";
 
 // Business orchestration only. No process, model, or sandbox implementation.
-// A task will use the existing attempt/session runtime once this planner is integrated.
 export const FanoutManifestSchema = z
   .object({
     tasks: z

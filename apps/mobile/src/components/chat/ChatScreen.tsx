@@ -1,4 +1,3 @@
-import type { InputAnswerKind } from "codex-relay/api-schema";
 import {
   captureConnection,
   guardConnectionWrite,
@@ -6,24 +5,23 @@ import {
 } from "@/lib/connection-context";
 import { useSelector } from "@legendapp/state/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  AgentSkill,
-  ChatMessage,
-  PromptAttachment as ApiPromptAttachment,
-  PromptSkill as ApiPromptSkill,
-  PendingInputRequest,
-  ReasoningEffort,
-  RuntimeMode,
-  RuntimePreferences,
-  StreamThreadRunEvent,
-  ThreadCollaborationMode,
-  ThreadDetailResponse,
-  ThreadSummary,
-  WebPreviewTarget,
-  WorkspaceChangesResponse,
-  WorkspacePreviewNavigationRequest,
-} from "codex-relay/api-schema";
 import {
+  type InputAnswerKind,
+  type AgentSkill,
+  type ChatMessage,
+  type PromptAttachment as ApiPromptAttachment,
+  type PromptSkill as ApiPromptSkill,
+  type PendingInputRequest,
+  type ReasoningEffort,
+  type RuntimeMode,
+  type RuntimePreferences,
+  type StreamThreadRunEvent,
+  type ThreadCollaborationMode,
+  type ThreadDetailResponse,
+  type ThreadSummary,
+  type WebPreviewTarget,
+  type WorkspaceChangesResponse,
+  type WorkspacePreviewNavigationRequest,
   WORKSPACE_PREVIEW_OPEN_PROTOCOL,
   WorkspacePreviewNavigationRequestSchema,
   promptMarkdownWithSkills,

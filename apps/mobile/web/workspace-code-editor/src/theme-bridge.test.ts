@@ -32,7 +32,7 @@ vi.mock("@webview-bridge/web", () => ({
   }),
 }));
 vi.mock("@shikijs/monaco", () => ({ shikiToMonaco: vi.fn<(...args: unknown[]) => unknown>() }));
-vi.mock("shiki", () => ({ createHighlighter: mocks.createHighlighter }));
+vi.mock("shiki/core", () => ({ createHighlighterCore: mocks.createHighlighter }));
 vi.mock("monaco-editor-core", () => ({
   editor: {
     create: mocks.create,
@@ -95,6 +95,11 @@ it("switches editor theme through the bridge without replacing the model or unsa
   expect(mocks.editor.setValue).not.toHaveBeenCalled();
   expect(element.scrollTop).toBe(42);
   expect(mocks.createHighlighter).toHaveBeenCalledWith(
-    expect.objectContaining({ themes: ["github-light-default", "github-dark-default"] }),
+    expect.objectContaining({
+      themes: [
+        expect.objectContaining({ name: "github-light-default" }),
+        expect.objectContaining({ name: "github-dark-default" }),
+      ],
+    }),
   );
 });

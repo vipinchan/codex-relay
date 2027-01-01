@@ -128,6 +128,23 @@ import {
   type WorkspaceTailscaleServeResponse,
   type WorkspaceTerminalOutputResponse,
   type WorkspaceTerminalSessionResponse,
+  WorkflowLightTemplateCreateSchema,
+  WorkflowGroupTemplateCreateSchema,
+  WorkflowArtifactPreviewSchema,
+  WorkflowManualSubmitSchema,
+  WorkflowRevisionApplySchema,
+  WorkflowRunMetadataSchema,
+  WorkflowRunArchiveSchema,
+  WorkflowPreflightRequestSchema,
+  WorkflowGroupTemplateEditSchema,
+  WorkflowLightTemplateEditSchema,
+  WorkflowLightPublishSchema,
+  WorkflowLightRunCreateSchema,
+  WorkflowLightDraftCancelSchema,
+  WorkflowLightDecisionSchema,
+  WorkflowSupplementSchema,
+  WorkflowCollaborationSubmitSchema,
+  WorkflowCollaborationMaterialSchema,
 } from "./api-schema.js";
 import {
   openRepository,
@@ -193,25 +210,6 @@ import {
   verifyWorkflowWorkspace,
   ensureWorkflowDirectory,
 } from "./workflow-light-store.js";
-import {
-  WorkflowLightTemplateCreateSchema,
-  WorkflowGroupTemplateCreateSchema,
-  WorkflowArtifactPreviewSchema,
-  WorkflowManualSubmitSchema,
-  WorkflowRevisionApplySchema,
-  WorkflowRunMetadataSchema,
-  WorkflowRunArchiveSchema,
-  WorkflowPreflightRequestSchema,
-  WorkflowGroupTemplateEditSchema,
-  WorkflowLightTemplateEditSchema,
-  WorkflowLightPublishSchema,
-  WorkflowLightRunCreateSchema,
-  WorkflowLightDraftCancelSchema,
-  WorkflowLightDecisionSchema,
-  WorkflowSupplementSchema,
-  WorkflowCollaborationSubmitSchema,
-  WorkflowCollaborationMaterialSchema,
-} from "./api-schema.js";
 import { BotArchivedError, createBotStore } from "./bot-store.js";
 import {
   captureWorkflowArtifacts,
@@ -7666,7 +7664,6 @@ async function streamRunningAppServerThread(input: {
               });
             }
             finish();
-            return;
           }
         }
       } catch (error) {
@@ -8416,7 +8413,6 @@ async function runAppServerPromptStreamed(input: {
                 cleanupNotificationHandler();
                 rejectCompleted(error);
               });
-            return;
           }
         }
       } catch (error) {
@@ -12203,36 +12199,31 @@ async function resolveAppServerRequest(
         strictAutoReview: decision === "deny" || decision === "cancel",
       });
       return;
-    case "structuredUserInput":
-      if (pending.method === "item/tool/call") {
-        await pending.appServer.respondToRequest(
-          pending.requestId,
-          clarificationResponse(
-            pending.questions ?? [],
-            decision === "approve" || decision === "approve-for-session"
-              ? (answerGroups ?? answers.map((answer) => [answer]))
-              : undefined,
-            decision === "approve" || decision === "approve-for-session" ? answerKinds : undefined,
-          ),
-        );
-        return;
-      }
-      await pending.appServer.respondToRequest(
-        pending.requestId,
-        structuredUserInputResponse(
-          pending.questions ?? [],
-          decision,
-          answerGroups ? answerGroups.map((group) => group[0] ?? "") : answers,
-        ),
-      );
+    case "structuredUserInput": {
+      const response =
+        pending.method === "item/tool/call"
+          ? clarificationResponse(
+              pending.questions ?? [],
+              decision === "approve" || decision === "approve-for-session"
+                ? (answerGroups ?? answers.map((answer) => [answer]))
+                : undefined,
+              decision === "approve" || decision === "approve-for-session" ? answerKinds : undefined,
+            )
+          : structuredUserInputResponse(
+              pending.questions ?? [],
+              decision,
+              answerGroups ? answerGroups.map((group) => group[0] ?? "") : answers,
+            );
+      await pending.appServer.respondToRequest(pending.requestId, response);
       return;
+    }
     case "mcpElicitation":
       await pending.appServer.respondToRequest(pending.requestId, {
         action: decision === "approve" || decision === "approve-for-session" ? "accept" : "decline",
         content: answers.length > 0 ? { answers } : null,
         _meta: null,
       });
-      return;
+      break;
   }
 }
 
