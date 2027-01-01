@@ -35,9 +35,13 @@ import { getConnectionGeneration, onConnectionInvalidated } from "@/lib/connecti
 import {
   getActiveComputer,
   getComputers,
+  getComputerToken,
+  activateComputer,
   subscribeComputerProfiles,
   canRouteLegacyNotification,
 } from "@/lib/computer-profiles";
+
+import { workflowNotificationComputer } from "@/lib/workflow-notification-routing";
 
 import { DesktopNavigationHost } from "@/components/chat/DesktopNavigationHost";
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
@@ -181,6 +185,7 @@ function TabLayout() {
   const pathname = usePathname();
   const activeComputer = getActiveComputer();
   const previousPairing = useRef(activeComputer?.credentialId);
+  const pendingWorkflowRoute = useRef<{ credentialId: string; destination: Href } | undefined>(undefined);
   useEffect(() => {
     applyPlatformAppearance(Appearance, themeMode);
     Uniwind.setTheme(themeMode);
@@ -189,8 +194,14 @@ function TabLayout() {
   useEffect(() => {
     if (previousPairing.current === activeComputer?.credentialId) return;
     previousPairing.current = activeComputer?.credentialId;
-    // Routes with thread or bot IDs belong to the previous computer.
-    router.replace(computerChangeDestination(pathname, Boolean(activeComputer)));
+    const pending = pendingWorkflowRoute.current;
+    pendingWorkflowRoute.current = undefined;
+    // Never reuse the previous computer's route; a notification can provide a verified destination.
+    router.replace(
+      pending && pending.credentialId === activeComputer?.credentialId
+        ? pending.destination
+        : computerChangeDestination(pathname, Boolean(activeComputer)),
+    );
   }, [activeComputer?.credentialId, pathname, activeComputer]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -226,18 +237,35 @@ function TabLayout() {
       return;
     }
     const openNotificationThread = (response: Notifications.NotificationResponse) => {
-      if (!canRouteLegacyNotification() || !getActiveComputer()) {
-        router.replace("/");
+      const workflowRunId = notificationResponseWorkflowRunId(response);
+      if (workflowRunId) {
+        const data = response.notification.request.content.data;
+        const current = getActiveComputer();
+        const computers = getComputers();
+        const id = workflowNotificationComputer(
+          data?.relayFingerprint, computers, current?.id, canRouteLegacyNotification(),
+        );
+        const target = computers.find((computer) => computer.id === id);
+        if (!target || !getComputerToken(target)) {
+          router.replace("/");
+          Notifications.clearLastNotificationResponse();
+          return;
+        }
+        const destination: Href =
+          data?.workflowState === "waiting_review"
+            ? `/workflow-review?runId=${encodeURIComponent(workflowRunId)}` as Href
+            : { pathname: "/workflow-run/[id]", params: { id: workflowRunId } };
+        if (target.id === current?.id) {
+          router.replace(destination);
+        } else {
+          pendingWorkflowRoute.current = { credentialId: target.credentialId, destination };
+          activateComputer(target.id);
+        }
         Notifications.clearLastNotificationResponse();
         return;
       }
-      const workflowRunId = notificationResponseWorkflowRunId(response);
-      if (workflowRunId) {
-        if (response.notification.request.content.data?.workflowState === "waiting_review") {
-          router.replace(`/workflow-review?runId=${encodeURIComponent(workflowRunId)}` as Href);
-        } else {
-          router.replace({ pathname: "/workflow-run/[id]", params: { id: workflowRunId } });
-        }
+      if (!canRouteLegacyNotification() || !getActiveComputer()) {
+        router.replace("/");
         Notifications.clearLastNotificationResponse();
         return;
       }

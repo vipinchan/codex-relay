@@ -173,8 +173,10 @@ it("delivers generic Workflow notices only to explicitly opted-in paired devices
   });
   expect((await sessions.getPushNotificationSubscription("opt-in"))?.workflowUpdates).toBe(true);
   const sent: RelayPushNotification[] = [];
+  const relayFingerprint = "ab".repeat(32);
   const dispatcher = createPushNotificationDispatcher({
     sessions,
+    relayFingerprint,
     sender: {
       async send(notices) {
         sent.push(...notices);
@@ -191,7 +193,12 @@ it("delivers generic Workflow notices only to explicitly opted-in paired devices
     {
       body: "Workflow is waiting for your action.",
       title: "Workflow",
-      data: { intent: "workflow_update", workflowRunId: "run1", workflowState: "waiting_review" },
+      data: {
+        intent: "workflow_update",
+        workflowRunId: "run1",
+        workflowState: "waiting_review",
+        relayFingerprint,
+      },
       to: "ExponentPushToken[opt-in]",
     },
   ]);

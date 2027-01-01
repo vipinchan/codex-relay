@@ -795,6 +795,9 @@ export function createApp(options: AppOptions = {}) {
                 normalizeRateLimitBuckets(await appServer.readRateLimits()),
               )
           : undefined,
+        relayFingerprint: options.pairing.serverIdentity
+          ? createHash("sha256").update(options.pairing.serverIdentity.publicKey).digest("hex")
+          : undefined,
         sender: options.pushNotificationSender ?? createExpoPushNotificationSender(),
         sessions: options.pairing.sessions,
       })

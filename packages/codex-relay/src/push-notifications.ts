@@ -19,6 +19,7 @@ export type RelayPushNotification = {
     threadId?: string;
     turnId?: string;
     workflowRunId?: string;
+    relayFingerprint?: string;
     workflowState?: WorkflowNotificationState;
   };
   title: string;
@@ -92,6 +93,7 @@ export function createExpoPushNotificationSender(
 
 export function createPushNotificationDispatcher(input: {
   readRemainingUsagePercent?: () => Promise<number | undefined>;
+  relayFingerprint?: string;
   sender: PushNotificationSender;
   sessions: PairingSessionStore;
 }): PushNotificationDispatcher {
@@ -122,6 +124,7 @@ export function createPushNotificationDispatcher(input: {
             subscription.expoPushToken,
             event,
             subscription.includeRemainingUsage ? remainingUsagePercent : undefined,
+            input.relayFingerprint,
           ),
         ),
       );
@@ -146,6 +149,7 @@ function notificationForEvent(
   expoPushToken: string,
   event: PushNotificationEvent,
   remainingUsagePercent?: number,
+  relayFingerprint?: string,
 ): RelayPushNotification {
   if (event.intent === "workflow_update") {
     const body =
@@ -157,7 +161,12 @@ function notificationForEvent(
     return {
       body,
       title: "Workflow",
-      data: { intent: event.intent, workflowRunId: event.workflowRunId, workflowState: event.workflowState },
+      data: {
+        intent: event.intent,
+        workflowRunId: event.workflowRunId,
+        workflowState: event.workflowState,
+        ...(relayFingerprint ? { relayFingerprint } : {}),
+      },
       to: expoPushToken,
     };
   }
