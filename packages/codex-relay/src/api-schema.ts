@@ -1034,12 +1034,14 @@ export const ResolveApprovalResponseSchema = z.object({
 });
 
 export const ListThreadsResponseSchema = z.object({
+  listRevision: z.string().min(1).optional(),
   threads: z.array(ThreadSummarySchema),
   source: z.enum(["app-server", "memory"]).default("memory"),
   nextCursor: z.string().nullable().optional(),
 });
 
 export const ArchiveThreadResponseSchema = z.object({
+  listRevision: z.string().min(1).optional(),
   archivedThreadId: z.string().min(1),
   threads: z.array(ThreadSummarySchema),
   source: z.enum(["app-server", "memory"]).default("memory"),

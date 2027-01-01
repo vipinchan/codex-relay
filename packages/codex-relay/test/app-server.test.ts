@@ -412,6 +412,36 @@ describe("CodexAppServerClient shared socket mode", () => {
     }
   });
 
+  it("hydrates missing native session origin without loading conversation turns", async () => {
+    const codexHome = await mkdtemp(join(socketTempRoot, "codex-relay-thread-origin-"));
+    const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");
+    const server = await startSharedSocketServer(socketPath, (request) => {
+      if (request.method === "thread/list") return { data: [
+        { id: "managed", threadSource: null }, { id: "native-user", threadSource: "user" },
+      ], nextCursor: "page-2" };
+      if (request.method === "thread/read") return {
+        thread: { id: "managed", threadSource: "codex-relay-bot" },
+      };
+      return {};
+    });
+    vi.stubEnv("CODEX_HOME", codexHome);
+    vi.stubEnv("CODEX_RELAY_APP_SERVER_MODE", "socket");
+    const client = new CodexAppServerClient();
+    try {
+      const page = await client.listThreadsPage({ limit: 20, includeThreadSource: true });
+      expect(page).toEqual({ data: [
+        { id: "managed", threadSource: "codex-relay-bot" }, { id: "native-user", threadSource: "user" },
+      ], nextCursor: "page-2" });
+      expect(server.requests.filter((request) => request.method === "thread/read").map(r => r.params)).toEqual([
+        { threadId: "managed", includeTurns: false },
+      ]);
+    } finally {
+      client.close();
+      await server.close();
+      await rm(codexHome, { force: true, recursive: true });
+    }
+  });
+
   it("returns thread page cursors and forwards continuation without rescanning an empty page", async () => {
     const codexHome = await mkdtemp(join(socketTempRoot, "codex-relay-thread-pages-"));
     const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");

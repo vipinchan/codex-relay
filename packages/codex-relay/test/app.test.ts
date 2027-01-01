@@ -1909,6 +1909,40 @@ describe("Codex Relay server routes", () => {
     expect(detailResponse.status).toBe(404);
   });
 
+  it("excludes native BOT and Workflow sessions from free session lists regardless of directory", async () => {
+    const now = Date.now() / 1000;
+    const thread = (id: string, cwd: string) => ({
+      id, preview: id, createdAt: now, updatedAt: now, status: { type: "idle" },
+      cwd, source: "app-server", modelProvider: "openai", name: id, turns: [],
+    });
+    const root = "/projects";
+    const free = thread("free-thread", root + "/ordinary");
+    const similar = thread("similar-thread", root + "/.relay/workflows-not-managed");
+    const foreign = { ...thread("foreign-workflow", root + "/sample"), threadSource: "codex-relay-bot" };
+    const old = { ...thread("old-test-bot", root + "/ordinary"), threadSource: "codex-relay-bot" };
+    const rows = [foreign, old, free, similar];
+    const archiveThread = vi.fn(async () => undefined);
+    const app = createApp({
+      appServer: {
+        listThreadsPage: async ({ limit, cursor }: { limit: number; cursor?: string }) => {
+          const start = Number(cursor ?? 0);
+          return { data: rows.slice(start, start + limit), nextCursor: start + limit < rows.length ? String(start + limit) : null };
+        },
+        listThreads: async () => rows,
+        archiveThread,
+        onNotification: () => () => undefined,
+        onRequest: () => () => undefined,
+      } as never,
+      codex: createMockCodex(),
+    });
+    const response = await app.request("/v1/threads?limit=2");
+    expect(response.status).toBe(200);
+    expect((await response.json()).threads.map((row: { id: string }) => row.id)).toEqual([free.id, similar.id]);
+    const archived = await app.request("/v1/threads/another-thread", { method: "DELETE" });
+    expect(archived.status).toBe(200);
+    expect((await archived.json()).threads.map((row: { id: string }) => row.id)).toEqual([free.id, similar.id]);
+  });
+
   it("archives app-server threads through the Codex app-server", async () => {
     const workspacePath = await mkdtemp(join(tmpdir(), "codex-relay-workspace-"));
     const now = Date.now() / 1000;

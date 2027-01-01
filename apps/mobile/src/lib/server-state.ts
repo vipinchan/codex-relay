@@ -150,6 +150,11 @@ async function fetchThreadsQueryState(
   if (queryKey[1] !== serverStateKeys.threads()[1]) throw new ConnectionChangedError();
   const current = queryClient.getQueryData<ThreadListState>(queryKey);
   if (generation !== threadHistoryGeneration(queryClient, requestKey)) return current ?? response;
+  if (current && current.listRevision !== response.listRevision) {
+    advanceThreadHistoryGeneration(queryClient, requestKey);
+    olderListRequests.get(queryClient)?.delete(requestKey);
+    return response;
+  }
   if (refresh || !current?.olderPagesLoaded || current.source !== response.source) return response;
   return {
     ...response,
@@ -182,6 +187,10 @@ export function fetchOlderThreadsState(
       generation !== threadHistoryGeneration(queryClient, requestKey)
     ) {
       return undefined;
+    }
+    const latestList = queryClient.getQueryData<ThreadListState>(queryKey);
+    if (latestList && latestList.listRevision !== response.listRevision) {
+      return fetchThreadsState(queryClient, { refresh: true });
     }
     let merged: ThreadListState | undefined;
     queryClient.setQueryData<ThreadListState>(queryKey, (latest) => {
@@ -383,14 +392,18 @@ export async function archiveThreadServerState(queryClient: QueryClient, threadI
   advanceThreadHistoryGeneration(queryClient, JSON.stringify(queryKey));
   olderListRequests.get(queryClient)?.delete(JSON.stringify(queryKey));
   await queryClient.cancelQueries({ queryKey, exact: true });
-  queryClient.setQueryData<ThreadListState>(serverStateKeys.threads(), (current) => ({
-    ...current,
-    source: response.source,
-    threads: mergeThreadLists(
-      current?.olderPagesLoaded ? current.threads : [],
-      response.threads,
-    ).filter((thread) => thread.id !== response.archivedThreadId),
-  }));
+  queryClient.setQueryData<ThreadListState>(serverStateKeys.threads(), (current) => {
+    const sameList = current?.listRevision === response.listRevision && current?.source === response.source;
+    return {
+      ...(sameList ? current : {}),
+      source: response.source,
+      listRevision: response.listRevision,
+      threads: mergeThreadLists(
+        sameList && current?.olderPagesLoaded ? current.threads : [],
+        response.threads,
+      ).filter((thread) => thread.id !== response.archivedThreadId),
+    };
+  });
   removeThreadDetailState(queryClient, response.archivedThreadId);
   return response;
 }

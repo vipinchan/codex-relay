@@ -55,6 +55,7 @@ export type AppServerThread = {
   status: unknown;
   cwd: string;
   source: string;
+  threadSource?: string | null;
   modelProvider: string;
   name: string | null;
   historyMode?: "legacy" | "paginated";
@@ -351,12 +352,15 @@ export class CodexAppServerClient {
     return this.ensureInitialized();
   }
 
-  async listThreads(limit = Number(process.env.CODEX_RELAY_THREAD_LIST_LIMIT ?? 20)) {
-    return (await this.listThreadsPage({ limit })).data;
+  async listThreads(
+    limit = Number(process.env.CODEX_RELAY_THREAD_LIST_LIMIT ?? 20),
+    options: { includeThreadSource?: boolean } = {},
+  ) {
+    return (await this.listThreadsPage({ limit, ...options })).data;
   }
 
   async listThreadsPage(
-    options: { cursor?: string; limit?: number } = {},
+    options: { cursor?: string; limit?: number; includeThreadSource?: boolean } = {},
   ): Promise<{ data: AppServerThread[]; nextCursor: string | null }> {
     const limit = options.limit ?? Number(process.env.CODEX_RELAY_THREAD_LIST_LIMIT ?? 20);
     const legacyCursorPrefix = "relay-legacy:";
@@ -405,7 +409,21 @@ export class CodexAppServerClient {
         ? `${legacyCursorPrefix}${Buffer.from(response.nextCursor).toString("base64url")}`
         : response.nextCursor
       : null;
-    return { data: response.data.slice(0, limit), nextCursor };
+    const data = response.data.slice(0, limit);
+    if (options.includeThreadSource) {
+      // Current Codex thread/list omits threadSource even when thread/read returns
+      // it. Enrich only the bounded page, metadata-only and with bounded concurrency.
+      for (let index = 0; index < data.length; index += 8) {
+        const batch = data.slice(index, index + 8);
+        const enriched = await Promise.all(batch.map(async (thread) => {
+          if (thread.threadSource != null) return thread;
+          const detail = await this.readThread(thread.id, { includeTurns: false });
+          return { ...thread, threadSource: detail.threadSource ?? null };
+        }));
+        data.splice(index, enriched.length, ...enriched);
+      }
+    }
+    return { data, nextCursor };
   }
 
   async readThread(threadId: string, options: { includeTurns?: boolean } = {}) {

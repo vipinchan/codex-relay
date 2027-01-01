@@ -237,6 +237,7 @@ import {
   selectTitleGenerationModelCandidates,
 } from "./title-generation.js";
 import { codexRelayDataPath } from "./paths.js";
+import { freeSessionListRevision, isFreeSession } from "./free-session-list.js";
 import {
   deliveredFileMetadata,
   registeredArtifactMetadata,
@@ -4771,13 +4772,12 @@ export function createApp(options: AppOptions = {}) {
           }
           const page = await appServer.listThreadsPage({
             limit: limit - appServerThreads.length,
+            includeThreadSource: true,
             ...(nextCursor === undefined ? {} : { cursor: nextCursor }),
           });
           for (const thread of page.data) {
             if (
-              !isSubagentThread(thread) &&
-              !titleGenerationThreadIds.has(thread.id) &&
-              !botThreadIds.has(thread.id) &&
+              isFreeSession(thread, botThreadIds, titleGenerationThreadIds) &&
               !seenThreadIds.has(thread.id)
             ) {
               appServerThreads.push(thread);
@@ -4790,6 +4790,7 @@ export function createApp(options: AppOptions = {}) {
           }
         } while (appServerThreads.length < limit && nextCursor);
         const response: ListThreadsResponse = ListThreadsResponseSchema.parse({
+          listRevision: freeSessionListRevision,
           threads: appServerThreads.map((thread) => rememberAppServerThread(threads, thread)),
           source: "app-server",
           nextCursor: nextCursor ?? null,
@@ -4806,7 +4807,9 @@ export function createApp(options: AppOptions = {}) {
       }
     }
 
-    const knownThreads = sortedThreads(threads);
+    const ownedIds = await (await botStore).listThreadIds();
+    const knownThreads = sortedThreads(threads).filter((thread) =>
+      isFreeSession(thread, ownedIds, titleGenerationThreadIds));
     const start = cursor
       ? knownThreads.findIndex((thread) => `memory:${thread.id}` === cursor) + 1
       : 0;
@@ -4821,6 +4824,7 @@ export function createApp(options: AppOptions = {}) {
     }
     const page = knownThreads.slice(start, start + limit);
     const response: ListThreadsResponse = ListThreadsResponseSchema.parse({
+      listRevision: freeSessionListRevision,
       threads: page,
       source: "memory",
       nextCursor:
@@ -4842,16 +4846,15 @@ export function createApp(options: AppOptions = {}) {
         queuedInputsByThreadId.delete(threadId);
         steeringThreads.delete(threadId);
 
-        const appServerThreads = await appServer.listThreads();
+        const appServerThreads = await appServer.listThreads(undefined, { includeThreadSource: true });
         const botThreadIds = await (await botStore).listThreadIds();
         const response: ArchiveThreadResponse = ArchiveThreadResponseSchema.parse({
+          listRevision: freeSessionListRevision,
           archivedThreadId: threadId,
           threads: appServerThreads
             .filter(
               (thread) =>
-                !isSubagentThread(thread) &&
-                !titleGenerationThreadIds.has(thread.id) &&
-                !botThreadIds.has(thread.id),
+                isFreeSession(thread, botThreadIds, titleGenerationThreadIds),
             )
             .map((thread) => rememberAppServerThread(threads, thread)),
           source: "app-server",
@@ -4885,9 +4888,12 @@ export function createApp(options: AppOptions = {}) {
     messagesByThreadId.delete(threadId);
     queuedInputsByThreadId.delete(threadId);
     steeringThreads.delete(threadId);
+    const ownedIds = await (await botStore).listThreadIds();
     const response: ArchiveThreadResponse = ArchiveThreadResponseSchema.parse({
+      listRevision: freeSessionListRevision,
       archivedThreadId: threadId,
-      threads: sortedThreads(threads),
+      threads: sortedThreads(threads).filter((thread) =>
+        isFreeSession(thread, ownedIds, titleGenerationThreadIds)),
       source: "memory",
     });
     return secureJson(c, options.pairing, secureSessionsByTokenHash, response);

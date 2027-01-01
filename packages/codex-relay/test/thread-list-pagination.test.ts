@@ -47,7 +47,7 @@ describe("thread list pagination", () => {
     expect(body.threads).toHaveLength(20);
     expect(body.nextCursor).toBe("next-page");
     expect(body.source).toBe("app-server");
-    expect(listThreadsPage).toHaveBeenCalledWith({ limit: 20 });
+    expect(listThreadsPage).toHaveBeenCalledWith({ limit: 20, includeThreadSource: true });
   });
 
   it("fills filtered pages without skipping visible threads and advances across empty pages", async () => {
@@ -61,9 +61,9 @@ describe("thread list pagination", () => {
     expect(body.threads.map((item: { id: string }) => item.id)).toEqual(["older-a", "older-b"]);
     expect(body.nextCursor).toBe("page-4");
     expect(listThreadsPage.mock.calls.map(([options]) => options)).toEqual([
-      { limit: 2 },
-      { limit: 2, cursor: "page-2" },
-      { limit: 2, cursor: "page-3" },
+      { limit: 2, includeThreadSource: true },
+      { limit: 2, cursor: "page-2", includeThreadSource: true },
+      { limit: 2, cursor: "page-3", includeThreadSource: true },
     ]);
   });
 
@@ -74,7 +74,7 @@ describe("thread list pagination", () => {
     }));
     const app = serverWithPages(listThreadsPage);
     const body = await (await app.request("/v1/threads?limit=20&cursor=older")).json();
-    expect(listThreadsPage).toHaveBeenCalledWith({ limit: 20, cursor: "older" });
+    expect(listThreadsPage).toHaveBeenCalledWith({ limit: 20, cursor: "older", includeThreadSource: true });
     expect(body.threads).toHaveLength(1);
     expect(body.nextCursor).toBeNull();
   });

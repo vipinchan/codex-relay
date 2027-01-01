@@ -974,7 +974,11 @@ export async function createBotStore(path: string) {
     return BotSessionBindingSchema.array().parse(rows);
   }
   async function listThreadIds() {
-    const rows = await db.prepare("SELECT thread_id FROM bot_threads").all();
+    const rows = await db.prepare(`
+      SELECT thread_id FROM bot_threads WHERE thread_id IS NOT NULL
+      UNION SELECT thread_id FROM workflow_light_attempts WHERE thread_id IS NOT NULL
+      UNION SELECT thread_id FROM workflow_light_reviews WHERE thread_id IS NOT NULL
+    `).all();
     return new Set(rows.map((row) => String(row.thread_id)));
   }
 
