@@ -1,5 +1,6 @@
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
+import { useWorkflowCapability } from "@/hooks/use-workflow-capability";
 import { useSelector } from "@legendapp/state/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ThreadSummary } from "codex-relay/api-schema";
@@ -209,7 +210,7 @@ export function ConversationsHome({
       const response = await archiveThreadMutation.mutateAsync(threadId);
       unpinThread(threadId);
       if (chatStore$.activeThreadId.peek() === threadId) {
-        setActiveThread(bindings.data === undefined ? undefined : filterSessionList(mergeSessionList(response.threads, bindings.data), "free", "")[0]?.id);
+        setActiveThread(filterSessionList(mergeSessionList(response.threads, bindings.data ?? []), "free", "")[0]?.id);
       }
       hapticSuccess();
       closeThreadActions();
@@ -242,11 +243,13 @@ export function ConversationsHome({
 
   const zh = isChineseAppLocale;
 
+  const workflowCapability = useWorkflowCapability(hasPairedSession);
   const bindings = useQuery({
     queryKey: ["session-bindings", getCodexRelayCacheIdentity()],
     queryFn: listBotSessionBindings,
-    enabled: hasPairedSession,
+    enabled: workflowCapability.available,
     refetchInterval: 5000,
+    retry: false,
   });
   const threads = useMemo(() => {
     const free =
@@ -257,10 +260,8 @@ export function ConversationsHome({
   // The default tab is the free-session inbox. Global search is an explicit
   // discovery view only; managed sessions retain their unique binding and route.
   const filteredThreads = useMemo(
-    () => bindings.data === undefined && hasPairedSession
-      ? []
-      : filterSessionList(threads, searchOpen && searchQuery.trim() ? "all" : "free", searchQuery),
-    [threads, bindings.data, hasPairedSession, searchOpen, searchQuery],
+    () => filterSessionList(threads, searchOpen && searchQuery.trim() && workflowCapability.available ? "all" : "free", searchQuery),
+    [threads, workflowCapability.available, searchOpen, searchQuery],
   );
   const sections = useMemo(() => {
     if (groupingMode === "project") return buildProjectSections(filteredThreads, zh);
@@ -353,7 +354,7 @@ export function ConversationsHome({
     canLoadOlder.current = false;
     olderThreadsMutation.reset();
     void refreshThreadsMutation.mutateAsync().catch(() => undefined);
-    void bindings.refetch();
+    if (workflowCapability.available) void bindings.refetch();
   }
 
   function loadOlderAtEnd() {
@@ -416,7 +417,7 @@ export function ConversationsHome({
         title="Codex"
         searchOpen={searchOpen}
         query={searchQuery}
-        searchLabel={zh ? "搜索全部会话" : "Search all conversations"}
+        searchLabel={workflowCapability.available ? (zh ? "搜索全部会话" : "Search all conversations") : (zh ? "搜索会话" : "Search conversations")}
         closeLabel={zh ? "关闭搜索" : "Close search"}
         clearLabel={zh ? "清除搜索" : "Clear search"}
         onToggleSearch={toggleSearch}
@@ -439,13 +440,10 @@ export function ConversationsHome({
         }
       />
 
-      {hasPairedSession && bindings.data === undefined && !bindings.error ? <ActivityIndicator color={theme.textSecondary} /> : null}
-      {bindings.error ? (
-        <Pressable onPress={() => void bindings.refetch()}>
+      {searchOpen && searchQuery.trim() && workflowCapability.available && bindings.error ? (
+        <Pressable onPress={() => void bindings.refetch()} style={styles.paginationFooter}>
           <ThemedText style={styles.paginationText}>
-            {zh
-              ? "BOT/Workflow 会话加载失败，点击重试"
-              : "BOT/Workflow sessions unavailable. Tap to retry."}
+            {zh ? "暂仅搜索自由会话，点击重试" : "Searching free conversations only. Tap to retry."}
           </ThemedText>
         </Pressable>
       ) : null}
@@ -514,7 +512,7 @@ export function ConversationsHome({
           />
         )}
         ListEmptyComponent={
-          threadsQuery.error || bindings.error || (hasPairedSession && bindings.data === undefined) ? null : (
+          threadsQuery.error || (threadsQuery.isFetching && threads.length === 0) ? null : (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
                 <Icon name="newChat" size={22} tintColor={theme.textSecondary} />

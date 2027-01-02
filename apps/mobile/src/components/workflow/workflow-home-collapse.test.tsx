@@ -195,7 +195,11 @@ it("does not offer Workflow mutations on an old or incompatible Relay", () => {
   for (const incompatible of [undefined, 2]) {
     state.workflowProtocol = incompatible;
     const markup = render();
-    expect(markup).toContain("This Relay does not support this Workflow version");
+    expect(markup).toContain("Workflow unavailable");
+    expect(markup).toContain("Return to conversations");
+    expect(markup).toContain("Check again");
+    expect(markup).not.toContain("All instances");
+    expect(markup).not.toContain("Show templates");
     expect(markup).not.toContain("Alpha Pipeline Run");
     expect(markup).not.toContain("Group runs visible");
   }

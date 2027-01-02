@@ -18,7 +18,6 @@ import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useTheme } from "@/hooks/use-theme";
 import {
   getCodexRelayCacheIdentity,
-  getVersion,
   hasCodexRelaySession,
   listWorkflowRuns,
   listWorkflowTemplates,
@@ -27,6 +26,8 @@ import {
 import { workflowStageProgressColor, workflowStateLabel } from "./workflow-presentation";
 import { WorkflowGroups, WorkflowGroupTemplates } from "./WorkflowGroups";
 import { WorkflowEmptyState } from "./WorkflowEmptyState";
+import { WorkflowAvailabilityState } from "./WorkflowAvailabilityState";
+import { useWorkflowCapability } from "@/hooks/use-workflow-capability";
 import {
   workflowMatchesFilter,
   workflowBoardLane,
@@ -78,16 +79,8 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
   const [templateFilter, setTemplateFilter] = useState<WorkflowTemplateFilter>("all");
   const [runFilter, setRunFilter] = useState<WorkflowRunFilter>(initialAttention ? "attention" : "all");
   const [view, setView] = useState<"list" | "board">("list");
-  const ops = useComputerOperations({ listWorkflowRuns, listWorkflowTemplates, getVersion });
-  const version = useQuery({
-    queryKey: ["workflow-protocol", server],
-    queryFn: ops.getVersion,
-    enabled: paired,
-    retry: false,
-    staleTime: 0,
-  });
-  const workflowAvailable = paired && !version.error && version.data?.workflowProtocol === 1;
-  const incompatible = paired && !!version.data && !version.error && !workflowAvailable;
+  const ops = useComputerOperations({ listWorkflowRuns, listWorkflowTemplates });
+  const { version, available: workflowAvailable, incompatible } = useWorkflowCapability(paired);
   const runs = useQuery({
     queryKey: ["workflow-runs", server],
     queryFn: ops.listWorkflowRuns,
@@ -228,10 +221,10 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
       edges={desktop ? [] : ["top", "left", "right"]}
       style={[styles.page, { backgroundColor: theme.background }]}
     >
-      {desktop ? (
+      {desktop || !workflowAvailable ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.borderSubtle }}>
           <Text style={{ fontSize: 18, fontWeight: "700" }}>Workflow</Text>
-          <View style={{ flexDirection: "row", gap: 3, backgroundColor: theme.backgroundElement, borderRadius: 9, padding: 3 }}>
+          {workflowAvailable ? <View style={{ flexDirection: "row", gap: 3, backgroundColor: theme.backgroundElement, borderRadius: 9, padding: 3 }}>
             {(["runs", "templates"] as const).map((value) => (
               <Pressable key={value} accessibilityRole="button"
                 accessibilityLabel={value === "runs" ? botText("查看实例", "Show instances") : botText("查看模板", "Show templates")}
@@ -243,7 +236,7 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </View> : null}
         </View>
       ) : <SearchableListHeader
         title="Workflow"
@@ -273,26 +266,14 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
           </Pressable>
         }
       />}
+      {!workflowAvailable ? (
+        <WorkflowAvailabilityState
+          state={!paired ? "unpaired" : incompatible ? "incompatible" : version.error ? "unreachable" : "loading"}
+          onRetry={() => void version.refetch()}
+          onReturn={() => desktop ? desktop.onSelectTab("index") : nativeRouter.navigate("/")}
+        />
+      ) : (
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {!paired ? (
-          <Text style={{ color: theme.textSecondary }}>
-            {botText("连接 Mac Relay 后可使用 Workflow", "Connect to Mac Relay to use Workflow")}
-          </Text>
-        ) : null}
-        {paired && version.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
-        {paired && version.error ? (
-          <Pressable onPress={() => void version.refetch()}>
-            <Text style={{ color: theme.danger }}>{botText("无法核对 Relay 版本，点击重试", "Unable to verify Relay version. Tap to retry.")}</Text>
-          </Pressable>
-        ) : null}
-        {incompatible ? (
-          <View accessibilityRole="alert">
-            <Text style={{ color: theme.textSecondary }}>
-              {botText("当前电脑的 Relay 不支持此版 Workflow。请从本项目升级服务端；原有会话仍可使用。", "This Relay does not support this Workflow version. Upgrade the server from this project; existing conversations remain available.")}
-            </Text>
-            <Pressable onPress={() => void version.refetch()}><Text style={{ color: theme.accent }}>{botText("重新检查", "Check again")}</Text></Pressable>
-          </View>
-        ) : null}
         {workflowAvailable && showPipeline && active.isLoading ? <ActivityIndicator color={theme.accent} /> : null}
         {workflowAvailable && showPipeline && active.error ? (
           <Pressable onPress={() => void active.refetch()}>
@@ -669,17 +650,18 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
           <WorkflowGroupTemplates paired={paired} term={term} filter={templateFilter} collapsed={isCollapsed("group-templates")} onToggleCollapse={() => toggleSection("group-templates")} />
         ))}
       </ScrollView>
+      )}
     </SafeAreaView>
   );
   if (!desktop) return page;
   return (
-    <DesktopWorkspaceShell actions={<Pressable accessibilityRole="button" accessibilityLabel={botText("搜索工作流", "Search workflows")}
+    <DesktopWorkspaceShell actions={workflowAvailable ? <Pressable accessibilityRole="button" accessibilityLabel={botText("搜索工作流", "Search workflows")}
         onPress={() => { clearPane(); setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }}
         style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
         <Icon name="search" size={18} tintColor={theme.textSecondary} />
-      </Pressable>} sidebar={() => (
+      </Pressable> : undefined} sidebar={() => (
         <View style={{ flex: 1, padding: sidebarCollapsed ? 5 : 10, gap: 6 }}>
-          {!sidebarCollapsed && searchOpen && (
+          {workflowAvailable && !sidebarCollapsed && searchOpen && (
             <TextInput accessibilityLabel={botText("搜索工作流", "Search workflows")}
               placeholder={mode === "runs" ? botText("搜索实例", "Search instances") : botText("搜索模板", "Search templates")}
               placeholderTextColor={theme.textSecondary} value={query} onChangeText={setQuery}

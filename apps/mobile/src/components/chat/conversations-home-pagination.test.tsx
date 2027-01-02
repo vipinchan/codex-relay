@@ -5,7 +5,10 @@ import type { ListThreadsResponse } from "codex-relay/api-schema";
 
 const state = vi.hoisted(() => ({
   mode: "time",
-  bindings: [] as unknown[],
+  bindings: [] as unknown[] | undefined,
+  bindingError: null as Error | null,
+  protocol: 1 as number | undefined,
+  bindingsEnabled: true,
   fetching: false,
   pending: false,
   error: null as Error | null,
@@ -56,9 +59,11 @@ vi.mock("@legendapp/state/react", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({}),
-  useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-    queryKey[0] === "session-bindings"
-      ? { data: state.bindings, refetch: vi.fn() }
+  useQuery: ({ queryKey, enabled }: { queryKey: readonly unknown[]; enabled?: boolean }) =>
+    queryKey[0] === "workflow-protocol"
+      ? { data: { workflowProtocol: state.protocol }, refetch: vi.fn() }
+      : queryKey[0] === "session-bindings"
+      ? (state.bindingsEnabled = !!enabled, { data: state.bindings, error: state.bindingError, refetch: vi.fn() })
       : {
           data: state.data,
           error: state.queryError,
@@ -101,6 +106,7 @@ vi.mock("@/lib/codex-relay-api", () => ({
   hasCodexRelaySession: () => true,
   getCodexRelayCacheIdentity: () => "test",
   listBotSessionBindings: async () => [],
+  getVersion: async () => ({ workflowProtocol: state.protocol }),
 }));
 vi.mock("@/lib/haptics", () => ({
   hapticLightImpact: vi.fn<() => void>(),
@@ -146,6 +152,8 @@ describe("conversation list paging interaction", () => {
     state.refresh.mockResolvedValue(undefined);
     state.mode = "time";
     state.bindings = [];
+    state.bindingError = null;
+    state.protocol = 1;
     state.data.nextCursor = "older";
     state.pending = false;
     state.error = null;
@@ -230,4 +238,20 @@ it("lists only free sessions by default and removes duplicated source filters", 
   expect(markup).not.toContain("Filter by BOT");
   expect(markup).not.toContain("Workflow");
   state.bindings = [];
+});
+
+it("keeps free conversations available on a legacy Relay without session bindings", () => {
+  state.bindings = undefined;
+  state.bindingError = new Error("Unknown endpoint");
+  state.protocol = undefined;
+  try {
+    const markup = renderToStaticMarkup(<ConversationsHome />);
+    expect(JSON.stringify(state.list?.sections)).toContain("recent");
+    expect(markup).not.toContain("BOT/Workflow sessions unavailable");
+    expect(state.bindingsEnabled).toBe(false);
+  } finally {
+    state.bindings = [];
+    state.bindingError = null;
+    state.protocol = 1;
+  }
 });
