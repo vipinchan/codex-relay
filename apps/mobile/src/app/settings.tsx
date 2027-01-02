@@ -99,6 +99,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
   const [pushNotificationsLoading, setPushNotificationsLoading] = useState(false);
   const [pushNotificationsUpdating, setPushNotificationsUpdating] = useState(false);
   const pushNotificationsSupported = supportsPushNotifications();
+  const showNotificationSettings = hasPairedSession;
+  const notificationControlsDisabled = !pushNotificationsSupported || pushNotificationsLoading || pushNotificationsUpdating;
   const rateLimitRows = visibleRateLimitRows(rateLimitsQuery.data?.buckets ?? []);
   const isAppUpdatePending =
     appUpdate.status === "downloading" ||
@@ -433,72 +435,62 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
 
           {showSection("computers") && <ComputerSettings />}
 
-          {hasPairedSession && showSection("notifications") ? (
+          {showNotificationSettings && showSection("notifications") ? (
             <Animated.View layout={settingsLayoutTransition} style={styles.section}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
                 {appText("通知", "Notifications")}
               </ThemedText>
               <Animated.View layout={settingsLayoutTransition} style={styles.notificationPanel}>
-                {pushNotificationsSupported ? (
-                  <>
-                    <ThemedText
-                      type="small"
-                      themeColor="textSecondary"
-                      style={styles.notificationIntro}
-                    >
-                      {appText("仅发送通用提醒，会话内容保留在已配对电脑中。", "Generic alerts only. Chat content stays on your paired computer.")}
-                    </ThemedText>
-                    <PushNotificationToggle
-                      accessibilityLabel={appText("Codex 完成一轮时通知", "Notify when a Codex turn ends")}
-                      disabled={pushNotificationsLoading || pushNotificationsUpdating}
-                      onValueChange={(value) =>
-                        void updatePushNotificationPreference("turnTerminal", value)
-                      }
-                      subtitle={appText("Codex 一轮执行完成或失败时", "When Codex completes or fails a turn")}
-                      title={appText("执行完成", "Turn complete")}
-                      value={pushNotificationPreferences.turnTerminal}
-                    />
-                    <PushNotificationToggle
-                      accessibilityLabel={appText("执行完成通知中包含 Codex 剩余额度", "Include remaining Codex usage in turn-complete notifications")}
-                      disabled={pushNotificationsLoading || pushNotificationsUpdating}
-                      onValueChange={(value) =>
-                        void updatePushNotificationPreference("includeRemainingUsage", value)
-                      }
-                      subtitle={appText("显示执行后的最低剩余额度", "Show the lowest remaining Codex limit after a turn")}
-                      title={appText("剩余额度", "Remaining usage")}
-                      value={pushNotificationPreferences.includeRemainingUsage}
-                    />
-                    <PushNotificationToggle
-                      accessibilityLabel={appText("Codex 需要操作时通知", "Notify when Codex needs action")}
-                      disabled={pushNotificationsLoading || pushNotificationsUpdating}
-                      onValueChange={(value) =>
-                        void updatePushNotificationPreference("actionRequired", value)
-                      }
-                      subtitle={appText("Codex 需要审批或输入时", "When Codex needs approval or input")}
-                      title={appText("待处理", "Action required")}
-                      value={pushNotificationPreferences.actionRequired}
-                    />
-                    <PushNotificationToggle
-                      accessibilityLabel={appText("工作流进展通知", "Notify about Workflow updates")}
-                      disabled={pushNotificationsLoading || pushNotificationsUpdating}
-                      onValueChange={(value) =>
-                        void updatePushNotificationPreference("workflowUpdates", value)
-                      }
-                      showDivider={false}
-                      subtitle={appText("工作流需要审批或输入、发生阻塞或完成时", "When a Workflow needs approval or input, is blocked, or completes")}
-                      title={appText("工作流进展", "Workflow updates")}
-                      value={pushNotificationPreferences.workflowUpdates ?? false}
-                    />
-                  </>
-                ) : (
-                  <ThemedText
-                    type="small"
-                    themeColor="textSecondary"
-                    style={styles.notificationIntro}
-                  >
-                    {appText("iOS 和 Android 客户端支持推送通知。", "Push notifications are available in the iOS and Android apps.")}
-                  </ThemedText>
-                )}
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  style={styles.notificationIntro}
+                >
+                  {pushNotificationsSupported
+                    ? appText("仅发送通用提醒，会话内容保留在已配对电脑中。", "Generic alerts only. Chat content stays on your paired computer.")
+                    : appText("当前平台暂不支持推送通知。", "Push notifications are not available on this platform.")}
+                </ThemedText>
+                <PushNotificationToggle
+                  accessibilityLabel={appText("Codex 完成一轮时通知", "Notify when a Codex turn ends")}
+                  disabled={notificationControlsDisabled}
+                  onValueChange={(value) =>
+                    void updatePushNotificationPreference("turnTerminal", value)
+                  }
+                  subtitle={appText("Codex 一轮执行完成或失败时", "When Codex completes or fails a turn")}
+                  title={appText("执行完成", "Turn complete")}
+                  value={pushNotificationPreferences.turnTerminal}
+                />
+                <PushNotificationToggle
+                  accessibilityLabel={appText("执行完成通知中包含 Codex 剩余额度", "Include remaining Codex usage in turn-complete notifications")}
+                  disabled={notificationControlsDisabled}
+                  onValueChange={(value) =>
+                    void updatePushNotificationPreference("includeRemainingUsage", value)
+                  }
+                  subtitle={appText("显示执行后的最低剩余额度", "Show the lowest remaining Codex limit after a turn")}
+                  title={appText("剩余额度", "Remaining usage")}
+                  value={pushNotificationPreferences.includeRemainingUsage}
+                />
+                <PushNotificationToggle
+                  accessibilityLabel={appText("Codex 需要操作时通知", "Notify when Codex needs action")}
+                  disabled={notificationControlsDisabled}
+                  onValueChange={(value) =>
+                    void updatePushNotificationPreference("actionRequired", value)
+                  }
+                  subtitle={appText("Codex 需要审批或输入时", "When Codex needs approval or input")}
+                  title={appText("待处理", "Action required")}
+                  value={pushNotificationPreferences.actionRequired}
+                />
+                <PushNotificationToggle
+                  accessibilityLabel={appText("工作流进展通知", "Notify about Workflow updates")}
+                  disabled={notificationControlsDisabled}
+                  onValueChange={(value) =>
+                    void updatePushNotificationPreference("workflowUpdates", value)
+                  }
+                  showDivider={false}
+                  subtitle={appText("工作流需要审批或输入、发生阻塞或完成时", "When a Workflow needs approval or input, is blocked, or completes")}
+                  title={appText("工作流进展", "Workflow updates")}
+                  value={pushNotificationPreferences.workflowUpdates ?? false}
+                />
               </Animated.View>
             </Animated.View>
           ) : null}
@@ -694,7 +686,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     ["project", appText("项目", "Project")],
     ["usage", appText("使用额度", "Usage limits")],
     ["computers", appText("电脑", "Computers")],
-    ...(hasPairedSession ? [["notifications", appText("通知", "Notifications")], ["session", appText("会话", "Session")]] : []),
+    ...(showNotificationSettings ? [["notifications", appText("通知", "Notifications")]] : []),
+    ...(hasPairedSession ? [["session", appText("会话", "Session")]] : []),
     ["version", appText("版本", "Version")],
   ];
   return (

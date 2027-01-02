@@ -84,7 +84,9 @@ function durationLabel(window: RateLimitWindow) {
 }
 
 function formatReset(epochSeconds: number) {
-  return new Date(epochSeconds * 1000).toLocaleTimeString([], {
+  return new Date(epochSeconds * 1000).toLocaleString([], {
+    month: "numeric",
+    day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });

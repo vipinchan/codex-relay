@@ -15,6 +15,7 @@ import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "@/componen
 import { useDesktopNavigation } from "@/components/chat/desktop-navigation-context";
 import { DesktopWorkflowTable } from "./DesktopWorkflowTable";
 import { WorkflowSectionHeading } from "./WorkflowSectionHeading";
+import { WorkflowEmptyState } from "./WorkflowEmptyState";
 import { NewChatWorkspaceScreen } from "@/components/chat/NewChatWorkspaceScreen";
 import { Text } from "@/components/ui/text";
 import { Icon } from "@/components/ui/icon";
@@ -177,9 +178,9 @@ export function WorkflowGroups({ paired, term, collapsed = false, onToggleCollap
         ))
       ))}
       {!collapsed && paired && !groups.isLoading && !groups.error && !rows.length ? (
-        <Text style={{ color: theme.textSecondary }}>
-          {botText("暂无匹配 Group 实例", "No matching Group instances")}
-        </Text>
+        <WorkflowEmptyState>
+          {term ? botText("暂无匹配 Group 实例", "No matching Group instances") : botText("暂无 Group 实例", "No Group instances")}
+        </WorkflowEmptyState>
       ) : null}
     </View>
   );
@@ -299,6 +300,11 @@ export function WorkflowGroupTemplates({
           ) : null}
         </Pressable>
       ))}
+      {!collapsed && paired && !q.isLoading && !q.error && !visible.length ? (
+        <WorkflowEmptyState>
+          {term || filter !== "all" ? botText("暂无匹配 Group 模板", "No matching Group templates") : botText("暂无 Group 模板", "No Group templates")}
+        </WorkflowEmptyState>
+      ) : null}
     </View>
   );
 }

@@ -26,6 +26,7 @@ import {
 
 import { workflowStageProgressColor, workflowStateLabel } from "./workflow-presentation";
 import { WorkflowGroups, WorkflowGroupTemplates } from "./WorkflowGroups";
+import { WorkflowEmptyState } from "./WorkflowEmptyState";
 import {
   workflowMatchesFilter,
   workflowBoardLane,
@@ -655,11 +656,11 @@ export function WorkflowHome({ detailContent, initialMode, initialAttention }: {
                 t.name.toLocaleLowerCase().includes(term) &&
                 workflowTemplateMatchesFilter(t, templateFilter),
             ).length) === 0 ? (
-          <Text style={{ color: theme.textSecondary, textAlign: "center" }}>
+          <WorkflowEmptyState>
             {mode === "runs"
               ? botText("暂无 Pipeline 实例", "No Pipeline instances")
               : botText("暂无 Pipeline 模板", "No Pipeline templates")}
-          </Text>
+          </WorkflowEmptyState>
         ) : null}
         </>}
         {workflowAvailable && showGroups && (mode === "runs" ? (

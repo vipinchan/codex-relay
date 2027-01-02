@@ -1,9 +1,10 @@
-vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({ DesktopWorkspaceShell: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({ DesktopWorkspaceShell: ({ children, sidebar }: { children: React.ReactNode; sidebar?: (collapsed: boolean) => React.ReactNode }) => <>{sidebar?.(false)}{children}</> }));
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-const locale = vi.hoisted(() => ({ chinese: false }));
+const locale = vi.hoisted(() => ({ chinese: false, desktop: false, pushSupported: true }));
+vi.mock("@/components/chat/desktop-navigation-context", () => ({ useDesktopNavigation: () => locale.desktop ? {} : undefined }));
 vi.mock("@/lib/app-locale", () => ({ get isChineseAppLocale() { return locale.chinese; }, appLocale: "en-US" }));
 vi.mock("@hot-updater/react-native", () => ({
   HotUpdater: {
@@ -28,8 +29,8 @@ vi.mock("react-native", () => ({
     <button aria-label={accessibilityLabel}>{children}</button>
   ),
   ScrollView: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  Switch: ({ accessibilityLabel }: { accessibilityLabel: string }) => (
-    <input aria-label={accessibilityLabel} type="checkbox" />
+  Switch: ({ accessibilityLabel, disabled }: { accessibilityLabel: string; disabled?: boolean }) => (
+    <input aria-label={accessibilityLabel} type="checkbox" disabled={disabled} />
   ),
   View: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
@@ -93,7 +94,7 @@ vi.mock("@/lib/push-notifications", () => ({
     includeRemainingUsage: true,
     actionRequired: true,
   },
-  supportsPushNotifications: () => true,
+  supportsPushNotifications: () => locale.pushSupported,
 }));
 vi.mock("@/lib/rate-limits", () => ({ visibleRateLimitRows: () => [] }));
 vi.mock("@/lib/server-state", () => ({
@@ -133,6 +134,25 @@ describe("full settings screen", () => {
       "Version 1.5.0",
     ]) {
       expect(markup).toContain(content);
+    }
+  });
+
+  it("retains all notification configuration rows while disabling unsupported native push", async () => {
+    const { default: SettingsScreen } = await import("@/app/settings");
+    locale.desktop = true;
+    locale.pushSupported = false;
+    try {
+      const markup = renderToStaticMarkup(<SettingsScreen embedded />);
+      expect(markup).toContain('aria-label="Notifications"');
+      for (const label of ["Turn complete", "Remaining usage", "Action required", "Workflow updates"]) {
+        expect(markup).toContain(label);
+      }
+      expect(markup).toContain("Push notifications are not available on this platform");
+      expect(markup.match(/type="checkbox" disabled=""/g)).toHaveLength(4);
+      expect(markup).toContain("Sign out");
+    } finally {
+      locale.desktop = false;
+      locale.pushSupported = true;
     }
   });
 

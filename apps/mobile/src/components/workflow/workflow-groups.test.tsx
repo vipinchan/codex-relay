@@ -27,7 +27,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@/components/ui/icon", () => ({ Icon: () => null }));
 vi.mock("@/components/ui/text", () => ({
-  Text: ({ children }: { children: React.ReactNode }) => children,
+  Text: ({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) => <span style={style}>{children}</span>,
 }));
 vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({}) }));
 vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () => ({}) }));
@@ -121,4 +121,9 @@ it("routes Group instances and templates through the existing desktop content pa
   expect(panePush).toHaveBeenLastCalledWith({ pathname: "/bot-chat/[conversationId]", params: { conversationId: "group-original" } });
   state.actions["Team Template"]();
   expect(panePush).toHaveBeenLastCalledWith({ pathname: "/workflow-group/template", params: { id: "template-original" } });
+});
+
+it("centers the Group instance empty state consistently with Pipeline", () => {
+  const html = renderToStaticMarkup(<WorkflowGroups paired term="missing" />);
+  expect(html).toMatch(/text-align:center[^>]*>No matching Group instances/);
 });
