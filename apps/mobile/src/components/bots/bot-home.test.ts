@@ -62,8 +62,20 @@ describe("resolveDirectBotConversation", () => {
 });
 
 it("resolves the newest independent BOT session even when API history is unordered", async () => {
-  const older = { id: "older", kind: "direct" as const, botId: "bot", updatedAt: "2026-12-01T00:00:00Z" };
+  const older = {
+    id: "older",
+    kind: "direct" as const,
+    botId: "bot",
+    updatedAt: "2026-12-01T00:00:00Z",
+  };
   const newest = { ...older, id: "latest", updatedAt: "2026-12-02T00:00:00Z" };
-  const managed = { ...newest, id: "workflow", updatedAt: "2026-12-03T00:00:00Z", workflow: { runId: "run" } };
-  await expect(resolveDirectBotConversation("bot", async () => [older, managed, newest])).resolves.toEqual(newest);
+  const managed = {
+    ...newest,
+    id: "workflow",
+    updatedAt: "2026-12-03T00:00:00Z",
+    workflow: { runId: "run" },
+  };
+  await expect(
+    resolveDirectBotConversation("bot", async () => [older, managed, newest]),
+  ).resolves.toEqual(newest);
 });

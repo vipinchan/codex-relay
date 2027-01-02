@@ -5,7 +5,7 @@
 **Goal:** Deliver approved COLLAB-01–05 and ASK-01–05 from G3 backlog V1.4.
 **Architecture:** Reuse existing structured input requests, Bot message activity, native Thread, workflow attempt state and submission gates. A producer that asks a real structured question enters collaboration on terminal Turn; no implicit acceptance. Return an unapproved candidate to the original Session with an explicitly superseded prior attempt. No parallel execution engine or storage layer.
 **Tech Stack:** TypeScript, SQLite Relay store, React Native shared input panel, Vitest.
-**Spec:** G3_会话统一交互优化待办_20261230.md, V1.3/V1.4 approved implementation 11:19.
+**Spec:** G3\_会话统一交互优化待办\_20261230.md, V1.3/V1.4 approved implementation 11:19.
 
 - [ ] Test automatic stage request and answer -> same native Thread -> waiting collaboration -> manual submit, and unchanged uninterrupted automatic behavior. Reuse existing app/server approval callback and store transition; persist answer in activity.
 - [ ] Test return-to-collaboration endpoint with current revision, old candidate immutable, same Session and Thread, stale decision rejected; continuing and explicit resubmission. Reuse existing run actions and collaboration routes.

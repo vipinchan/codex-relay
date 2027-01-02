@@ -9,11 +9,11 @@ export default function NewWorkflowRun() {
   }>();
   return (
     <DesktopDetailFrame owner="workflow">
-    <WorkflowRunCreator
-      sourceRunId={sourceRunId}
-      templateId={templateId}
-      templateVersion={templateVersion ? Number(templateVersion) : undefined}
-    />
+      <WorkflowRunCreator
+        sourceRunId={sourceRunId}
+        templateId={templateId}
+        templateVersion={templateVersion ? Number(templateVersion) : undefined}
+      />
     </DesktopDetailFrame>
   );
 }

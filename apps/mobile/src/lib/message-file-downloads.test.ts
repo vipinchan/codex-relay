@@ -104,7 +104,9 @@ vi.mock("expo-file-system", () => {
   };
 });
 vi.mock("@/components/chat/workspace-layout", () => ({ isMacCatalystPlatform: () => mocks.isMac }));
-vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({ exportVerifiedFile: mocks.exportFile }) }));
+vi.mock("expo-modules-core", () => ({
+  requireOptionalNativeModule: () => ({ exportVerifiedFile: mocks.exportFile }),
+}));
 vi.mock("expo-sharing", () => ({ isAvailableAsync: async () => true, shareAsync: mocks.share }));
 vi.mock("./computer-profiles", () => ({ getActiveComputer: () => ({ credentialId: "paired" }) }));
 vi.mock("./codex-relay-api", () => ({

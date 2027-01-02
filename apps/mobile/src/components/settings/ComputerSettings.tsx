@@ -110,7 +110,9 @@ export function ComputerSettings() {
       if (!controller.signal.aborted) closePairing();
     } catch (caught) {
       if (!controller.signal.aborted) {
-        setError(caught instanceof Error ? caught.message : appText("配对失败。", "Pairing failed."));
+        setError(
+          caught instanceof Error ? caught.message : appText("配对失败。", "Pairing failed."),
+        );
         setBusy(false);
         setApprovalCode(undefined);
       }
@@ -122,7 +124,9 @@ export function ComputerSettings() {
   async function scan() {
     const allowed = permission?.granted || (await requestPermission()).granted;
     if (!allowed) {
-      setError(appText("请允许相机访问或粘贴配对链接。", "Allow camera access or paste the pairing link."));
+      setError(
+        appText("请允许相机访问或粘贴配对链接。", "Allow camera access or paste the pairing link."),
+      );
       return;
     }
     if (CameraView.isModernBarcodeScannerAvailable) {
@@ -166,7 +170,10 @@ export function ComputerSettings() {
   function confirmRemoval(computer: ComputerProfile) {
     Alert.alert(
       appText("移除此电脑？", "Remove computer?"),
-      appText(`从本设备移除 ${computer.name} 的配对及本地会话状态？Mac 上的任务会继续运行。`, `Remove ${computer.name} and its pairing and local chat state from this phone? Tasks on the Mac keep running.`),
+      appText(
+        `从本设备移除 ${computer.name} 的配对及本地会话状态？Mac 上的任务会继续运行。`,
+        `Remove ${computer.name} and its pairing and local chat state from this phone? Tasks on the Mac keep running.`,
+      ),
       [
         { text: appText("取消", "Cancel"), style: "cancel" },
         {
@@ -204,7 +211,13 @@ export function ComputerSettings() {
                   {computer.activeUrl}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {selected ? connection === "connected" ? appText("已连接", "CONNECTED") : connection === "checking" ? appText("连接中", "CHECKING") : appText("离线", "OFFLINE") : appText("已保存", "SAVED")}
+                  {selected
+                    ? connection === "connected"
+                      ? appText("已连接", "CONNECTED")
+                      : connection === "checking"
+                        ? appText("连接中", "CHECKING")
+                        : appText("离线", "OFFLINE")
+                    : appText("已保存", "SAVED")}
                   {selected
                     ? ` · ${computer.connectionMode === "auto" ? appText("自动选择", "Automatic") : appText("固定地址", "Fixed address")}`
                     : ""}
@@ -251,7 +264,10 @@ export function ComputerSettings() {
             <SheetActionRow
               icon="refresh"
               title={appText("自动选择地址", "Automatic address selection")}
-              subtitle={appText("优先局域网，其次 Tailscale，再使用公网", "LAN first, then Tailscale, then public")}
+              subtitle={appText(
+                "优先局域网，其次 Tailscale，再使用公网",
+                "LAN first, then Tailscale, then public",
+              )}
               selected={managed.connectionMode === "auto"}
               accessibilityLabel={appText("使用自动地址选择", "Use automatic address selection")}
               onPress={() => setComputerConnectionMode(managed.id, "auto")}
@@ -260,7 +276,10 @@ export function ComputerSettings() {
               <View key={address}>
                 <SheetActionRow
                   icon="web"
-                  title={appText(`${computerAddressType(address)} 地址`, `${computerAddressType(address)} address`)}
+                  title={appText(
+                    `${computerAddressType(address)} 地址`,
+                    `${computerAddressType(address)} address`,
+                  )}
                   subtitle={address}
                   subtitleNumberOfLines={2}
                   selected={managed.activeUrl === address}
@@ -308,7 +327,10 @@ export function ComputerSettings() {
               <SheetActionRow
                 icon="refresh"
                 title={appText("重新配对", "Pair again")}
-                subtitle={appText("审批后替换迁移的配对", "Replace this migrated pairing after approval")}
+                subtitle={appText(
+                  "审批后替换迁移的配对",
+                  "Replace this migrated pairing after approval",
+                )}
                 accessibilityLabel={appText("替换迁移的配对", "Replace migrated pairing")}
                 onPress={() => openPairing(managed.id)}
               />
@@ -325,7 +347,11 @@ export function ComputerSettings() {
 
       <AppBottomSheet
         visible={!!editor}
-        title={editor?.kind === "name" ? appText("重命名电脑", "Rename computer") : appText("服务地址", "Server address")}
+        title={
+          editor?.kind === "name"
+            ? appText("重命名电脑", "Rename computer")
+            : appText("服务地址", "Server address")
+        }
         onClose={() => {
           setEditor(undefined);
           setManagedId(editor?.computer.id);
@@ -335,10 +361,18 @@ export function ComputerSettings() {
           value={value}
           onChangeText={setValue}
           style={styles.input}
-          accessibilityLabel={editor?.kind === "name" ? appText("电脑名称", "Computer name") : appText("服务地址", "Server URL")}
+          accessibilityLabel={
+            editor?.kind === "name"
+              ? appText("电脑名称", "Computer name")
+              : appText("服务地址", "Server URL")
+          }
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder={editor?.kind === "name" ? appText("电脑名称", "Computer name") : "https://host.example.com:18787"}
+          placeholder={
+            editor?.kind === "name"
+              ? appText("电脑名称", "Computer name")
+              : "https://host.example.com:18787"
+          }
           placeholderTextColor={theme.textSecondary}
         />
         <SheetActionRow
@@ -349,13 +383,25 @@ export function ComputerSettings() {
         />
       </AppBottomSheet>
 
-      <AppBottomSheet visible={adding} title={appText("添加电脑", "Add computer")} onClose={closePairing}>
+      <AppBottomSheet
+        visible={adding}
+        title={appText("添加电脑", "Add computer")}
+        onClose={closePairing}
+      >
         {approvalCode ? (
           <View style={styles.approval}>
-            <ThemedText type="small">{appText("在要添加的 Mac 上确认此验证码：", "Approve this code on the Mac you are adding:")}</ThemedText>
+            <ThemedText type="small">
+              {appText(
+                "在要添加的 Mac 上确认此验证码：",
+                "Approve this code on the Mac you are adding:",
+              )}
+            </ThemedText>
             <ThemedText type="code">{approvalCode}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {appText("等待审批，成功前保留当前配对。", "Waiting for approval. Your current pairing is kept until this succeeds.")}
+              {appText(
+                "等待审批，成功前保留当前配对。",
+                "Waiting for approval. Your current pairing is kept until this succeeds.",
+              )}
             </ThemedText>
           </View>
         ) : (
@@ -373,7 +419,11 @@ export function ComputerSettings() {
             />
             <SheetActionRow
               icon="check"
-              title={busy ? appText("连接中…", "Connecting…") : appText("使用链接配对", "Pair using link")}
+              title={
+                busy
+                  ? appText("连接中…", "Connecting…")
+                  : appText("使用链接配对", "Pair using link")
+              }
               accessibilityLabel={appText("使用链接配对", "Pair using link")}
               disabled={busy || !pairingLink.trim()}
               onPress={() => void pair(pairingLink)}

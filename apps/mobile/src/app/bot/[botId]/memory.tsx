@@ -5,5 +5,9 @@ import { BotMemoryScreen } from "@/components/bots/BotMemoryScreen";
 
 export default function BotMemoryRoute() {
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  return <DesktopDetailFrame owner="bots"><BotMemoryScreen botId={botId} /></DesktopDetailFrame>;
+  return (
+    <DesktopDetailFrame owner="bots">
+      <BotMemoryScreen botId={botId} />
+    </DesktopDetailFrame>
+  );
 }

@@ -8,8 +8,11 @@ export function isFreeSession(
   ownedIds: ReadonlySet<string>,
   internalIds: ReadonlySet<string>,
 ) {
-  return !thread.parentThreadId &&
+  return (
+    !thread.parentThreadId &&
     thread.threadSource !== "codex-relay-bot" &&
     thread.threadSource !== "codex-relay-title" &&
-    !ownedIds.has(thread.id) && !internalIds.has(thread.id);
+    !ownedIds.has(thread.id) &&
+    !internalIds.has(thread.id)
+  );
 }

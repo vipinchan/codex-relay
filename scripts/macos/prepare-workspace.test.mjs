@@ -12,15 +12,26 @@ test("Mac workspace copies native Expo module sources without copying generated 
   try {
     const source = path.join(temp, "src");
     const dest = path.join(temp, "dst");
-    for (const name of ["ios/generated.txt", "android/generated.txt", "modules/pdf/ios/Pdf.swift", "modules/pdf/android/Pdf.kt"]) {
+    for (const name of [
+      "ios/generated.txt",
+      "android/generated.txt",
+      "modules/pdf/ios/Pdf.swift",
+      "modules/pdf/android/Pdf.kt",
+    ]) {
       const file = path.join(source, name);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, name);
     }
     await mkdir(dest);
     execFileSync("rsync", ["-a", ...flags, source + "/", dest + "/"]);
-    assert.equal(await readFile(path.join(dest, "modules/pdf/ios/Pdf.swift"), "utf8"), "modules/pdf/ios/Pdf.swift");
-    assert.equal(await readFile(path.join(dest, "modules/pdf/android/Pdf.kt"), "utf8"), "modules/pdf/android/Pdf.kt");
+    assert.equal(
+      await readFile(path.join(dest, "modules/pdf/ios/Pdf.swift"), "utf8"),
+      "modules/pdf/ios/Pdf.swift",
+    );
+    assert.equal(
+      await readFile(path.join(dest, "modules/pdf/android/Pdf.kt"), "utf8"),
+      "modules/pdf/android/Pdf.kt",
+    );
     await assert.rejects(access(path.join(dest, "ios/generated.txt")));
     await assert.rejects(access(path.join(dest, "android/generated.txt")));
   } finally {

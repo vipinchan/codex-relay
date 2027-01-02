@@ -317,10 +317,14 @@ it("task-level approval and local retry retain accepted siblings and require a f
     r = (await w.getRun(r.id))!;
     expect(r.state).toBe("blocked");
     expect((await w.listExecutionSlots(parent)).map((x) => x.attemptId)).toEqual([
-      a.id, retry.id, c.id,
+      a.id,
+      retry.id,
+      c.id,
     ]);
     const aggregateRework = (await w.reworkAcceptedFanoutTask(
-      r.id, materialized.tasks[1]!.id, r.revision,
+      r.id,
+      materialized.tasks[1]!.id,
+      r.revision,
     ))!;
     expect(aggregateRework.taskKey).toBe("b");
     expect(aggregateRework.id).not.toBe(retry.id);
@@ -332,14 +336,18 @@ it("task-level approval and local retry retain accepted siblings and require a f
     expect(newAggregate.id).not.toBe(aggregate.id);
     expect(newAggregate.resultText).toContain("result B revised after aggregate review");
     expect((await w.listExecutionSlots(parent)).map((x) => x.attemptId)).toEqual([
-      a.id, aggregateRework.id, c.id,
+      a.id,
+      aggregateRework.id,
+      c.id,
     ]);
-    await expect(w.decide(r.id, {
-      expectedRevision: r.revision,
-      attemptId: aggregate.id,
-      resultDigest: aggregate.resultDigest!,
-      decision: "approve",
-    })).rejects.toThrow();
+    await expect(
+      w.decide(r.id, {
+        expectedRevision: r.revision,
+        attemptId: aggregate.id,
+        resultDigest: aggregate.resultDigest!,
+        decision: "approve",
+      }),
+    ).rejects.toThrow();
     await w.decide(r.id, {
       expectedRevision: r.revision,
       attemptId: newAggregate.id,

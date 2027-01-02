@@ -44,9 +44,7 @@ export function WorkflowSectionHeading({
       <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: "600" }}>
         {title}
       </Text>
-      <Text style={{ fontSize: 14, fontWeight: "600", color: theme.textSecondary }}>
-        {count}
-      </Text>
+      <Text style={{ fontSize: 14, fontWeight: "600", color: theme.textSecondary }}>{count}</Text>
     </Pressable>
   );
 }

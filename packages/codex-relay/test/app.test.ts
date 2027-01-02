@@ -1075,13 +1075,17 @@ describe("Codex Relay server routes", () => {
       currentBranch: "main",
     });
     expect(body.diff).toContain("+hello thread");
-    const exact = await app.request(`/v1/workspace/changes?workspacePath=${encodeURIComponent(threadWorkspacePath)}&rootOnly=1`);
+    const exact = await app.request(
+      `/v1/workspace/changes?workspacePath=${encodeURIComponent(threadWorkspacePath)}&rootOnly=1`,
+    );
     expect(exact.status).toBe(200);
     const memberPath = join(threadWorkspacePath, "member");
     await mkdir(memberPath);
-    const nested = await app.request(`/v1/workspace/changes?workspacePath=${encodeURIComponent(memberPath)}&rootOnly=1`);
+    const nested = await app.request(
+      `/v1/workspace/changes?workspacePath=${encodeURIComponent(memberPath)}&rootOnly=1`,
+    );
     expect(nested.status).toBe(400);
-    expect((await nested.text())).not.toContain("hello thread");
+    expect(await nested.text()).not.toContain("hello thread");
   }, 15_000);
 
   it("checks out a workspace branch", async () => {
@@ -1912,13 +1916,24 @@ describe("Codex Relay server routes", () => {
   it("excludes native BOT and Workflow sessions from free session lists regardless of directory", async () => {
     const now = Date.now() / 1000;
     const thread = (id: string, cwd: string) => ({
-      id, preview: id, createdAt: now, updatedAt: now, status: { type: "idle" },
-      cwd, source: "app-server", modelProvider: "openai", name: id, turns: [],
+      id,
+      preview: id,
+      createdAt: now,
+      updatedAt: now,
+      status: { type: "idle" },
+      cwd,
+      source: "app-server",
+      modelProvider: "openai",
+      name: id,
+      turns: [],
     });
     const root = "/projects";
     const free = thread("free-thread", root + "/ordinary");
     const similar = thread("similar-thread", root + "/.relay/workflows-not-managed");
-    const foreign = { ...thread("foreign-workflow", root + "/sample"), threadSource: "codex-relay-bot" };
+    const foreign = {
+      ...thread("foreign-workflow", root + "/sample"),
+      threadSource: "codex-relay-bot",
+    };
     const old = { ...thread("old-test-bot", root + "/ordinary"), threadSource: "codex-relay-bot" };
     const rows = [foreign, old, free, similar];
     const archiveThread = vi.fn(async () => undefined);
@@ -1926,7 +1941,10 @@ describe("Codex Relay server routes", () => {
       appServer: {
         listThreadsPage: async ({ limit, cursor }: { limit: number; cursor?: string }) => {
           const start = Number(cursor ?? 0);
-          return { data: rows.slice(start, start + limit), nextCursor: start + limit < rows.length ? String(start + limit) : null };
+          return {
+            data: rows.slice(start, start + limit),
+            nextCursor: start + limit < rows.length ? String(start + limit) : null,
+          };
         },
         listThreads: async () => rows,
         archiveThread,
@@ -1937,10 +1955,16 @@ describe("Codex Relay server routes", () => {
     });
     const response = await app.request("/v1/threads?limit=2");
     expect(response.status).toBe(200);
-    expect((await response.json()).threads.map((row: { id: string }) => row.id)).toEqual([free.id, similar.id]);
+    expect((await response.json()).threads.map((row: { id: string }) => row.id)).toEqual([
+      free.id,
+      similar.id,
+    ]);
     const archived = await app.request("/v1/threads/another-thread", { method: "DELETE" });
     expect(archived.status).toBe(200);
-    expect((await archived.json()).threads.map((row: { id: string }) => row.id)).toEqual([free.id, similar.id]);
+    expect((await archived.json()).threads.map((row: { id: string }) => row.id)).toEqual([
+      free.id,
+      similar.id,
+    ]);
   });
 
   it("archives app-server threads through the Codex app-server", async () => {

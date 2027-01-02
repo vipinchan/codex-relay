@@ -1,10 +1,5 @@
 import React, { useMemo } from "react";
-import {
-  View,
-  Pressable,
-  useWindowDimensions,
-  StyleSheet as RNStyleSheet,
-} from "react-native";
+import { View, Pressable, useWindowDimensions, StyleSheet as RNStyleSheet } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { GestureDetector, Gesture } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
@@ -87,29 +82,71 @@ export function SessionsWorkspace() {
         onShowSidebar={desktop.sidebarCollapsed ? desktop.toggleSidebar : undefined}
       />
     ) : (
-      <ConversationsHome insideDesktopShell onSelectSession={selectSession} onCreateNewChat={newSession} />
+      <ConversationsHome
+        insideDesktopShell
+        onSelectSession={selectSession}
+        onCreateNewChat={newSession}
+      />
     )
   ) : null;
   const resizeHandle = (
-    <GestureDetector gesture={sidebarResizeGesture}><Animated.View accessibilityLabel="Resize thread sidebar"
-      style={[styles.resizeHandle, { cursor: "col-resize" } as RNStyleSheet.NamedStyles<unknown>]}>
-      <View style={[styles.resizeGrip, { backgroundColor: theme.borderSubtle }]} />
-    </Animated.View></GestureDetector>
+    <GestureDetector gesture={sidebarResizeGesture}>
+      <Animated.View
+        accessibilityLabel="Resize thread sidebar"
+        style={[styles.resizeHandle, { cursor: "col-resize" } as RNStyleSheet.NamedStyles<unknown>]}
+      >
+        <View style={[styles.resizeGrip, { backgroundColor: theme.borderSubtle }]} />
+      </Animated.View>
+    </GestureDetector>
   );
-  if (desktop) return (
-    <DesktopWorkspaceShell resizeHandle={resizeHandle}
-      actions={<Pressable accessibilityRole="button" accessibilityLabel="All conversations" onPress={showList} style={styles.brandButton}>
-        <Icon name="menu" size={16} tintColor={theme.textSecondary} />
-      </Pressable>}
-      sidebar={(collapsed) => collapsed ? (
-        <View style={{ alignItems: "center", gap: 6 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="All conversations" onPress={showList} style={styles.brandButton}><Icon name="menu" size={20} tintColor={theme.textSecondary} /></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="New chat" onPress={newSession} style={styles.brandButton}><Icon name="newChat" size={20} tintColor={theme.accent} /></Pressable>
-        </View>
-      ) : <ConversationsHome variant="sidebar" insideDesktopShell selectedThreadId={chosen?.id} onSelectSession={selectSession} onCreateNewChat={newSession} />}>
-      {desktopMain}
-    </DesktopWorkspaceShell>
-  );
+  if (desktop)
+    return (
+      <DesktopWorkspaceShell
+        resizeHandle={resizeHandle}
+        actions={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="All conversations"
+            onPress={showList}
+            style={styles.brandButton}
+          >
+            <Icon name="menu" size={16} tintColor={theme.textSecondary} />
+          </Pressable>
+        }
+        sidebar={(collapsed) =>
+          collapsed ? (
+            <View style={{ alignItems: "center", gap: 6 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="All conversations"
+                onPress={showList}
+                style={styles.brandButton}
+              >
+                <Icon name="menu" size={20} tintColor={theme.textSecondary} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New chat"
+                onPress={newSession}
+                style={styles.brandButton}
+              >
+                <Icon name="newChat" size={20} tintColor={theme.accent} />
+              </Pressable>
+            </View>
+          ) : (
+            <ConversationsHome
+              variant="sidebar"
+              insideDesktopShell
+              selectedThreadId={chosen?.id}
+              onSelectSession={selectSession}
+              onCreateNewChat={newSession}
+            />
+          )
+        }
+      >
+        {desktopMain}
+      </DesktopWorkspaceShell>
+    );
 
   return (
     <View style={styles.container}>

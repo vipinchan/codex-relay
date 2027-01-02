@@ -2,7 +2,15 @@ import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 
@@ -91,7 +99,11 @@ export function BotsHome({ detailContent }: { detailContent?: ReactNode } = {}) 
     const show = (next: BotSelection) => {
       if (requested !== openRequest.current) return;
       if (desktop) setSelection(next);
-      else if (next.kind === "conversation") router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: next.conversationId } });
+      else if (next.kind === "conversation")
+        router.push({
+          pathname: "/bot-chat/[conversationId]",
+          params: { conversationId: next.conversationId },
+        });
       else router.push({ pathname: "/bot/[botId]", params: { botId: next.botId } });
     };
     if (allBots.find((bot) => bot.id === botId)?.archivedAt) {
@@ -100,9 +112,14 @@ export function BotsHome({ detailContent }: { detailContent?: ReactNode } = {}) 
     }
     try {
       const latest = await resolveDirectBotConversation(botId, listBotConversations);
-      show(latest ? { kind: "conversation", botId, conversationId: latest.id } : { kind: "profile", botId });
+      show(
+        latest
+          ? { kind: "conversation", botId, conversationId: latest.id }
+          : { kind: "profile", botId },
+      );
     } catch (error) {
-      if (requested === openRequest.current) Alert.alert(botText("无法加载会话", "Could not load sessions"), botError(error));
+      if (requested === openRequest.current)
+        Alert.alert(botText("无法加载会话", "Could not load sessions"), botError(error));
     }
   };
   const createBot = () => {
@@ -112,9 +129,16 @@ export function BotsHome({ detailContent }: { detailContent?: ReactNode } = {}) 
   if (desktop) {
     const selectedContent = selection ? (
       <DesktopDetailInsetProvider>
-        {selection.kind === "conversation"
-          ? <BotChatScreen key={selection.conversationId} embedded conversationId={selection.conversationId} onBack={showOverview} />
-          : <BotDetailScreen key={selection.botId} botId={selection.botId} onBack={showOverview} />}
+        {selection.kind === "conversation" ? (
+          <BotChatScreen
+            key={selection.conversationId}
+            embedded
+            conversationId={selection.conversationId}
+            onBack={showOverview}
+          />
+        ) : (
+          <BotDetailScreen key={selection.botId} botId={selection.botId} onBack={showOverview} />
+        )}
       </DesktopDetailInsetProvider>
     ) : undefined;
     const renderGrid = (items: typeof bots, archived = false) => (
@@ -130,86 +154,192 @@ export function BotsHome({ detailContent }: { detailContent?: ReactNode } = {}) 
             <View style={styles.desktopCardHeader}>
               <BotAvatar bot={bot} size={42} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={styles.desktopCardTitle}>{bot.name}</Text>
+                <Text numberOfLines={1} style={styles.desktopCardTitle}>
+                  {bot.name}
+                </Text>
                 <Text numberOfLines={1} style={styles.desktopMeta}>
-                  {archived ? botText("已归档", "Archived") : bot.model ?? botText("跟随默认模型", "Default model")}
+                  {archived
+                    ? botText("已归档", "Archived")
+                    : (bot.model ?? botText("跟随默认模型", "Default model"))}
                 </Text>
               </View>
               <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
             </View>
             <Text numberOfLines={3} style={styles.desktopSummary}>
-              {archived ? botText("查看历史或恢复", "View history or restore") : botHomeSummary(bot.instructions) ?? botText("未填写描述", "No description")}
+              {archived
+                ? botText("查看历史或恢复", "View history or restore")
+                : (botHomeSummary(bot.instructions) ?? botText("未填写描述", "No description"))}
             </Text>
             <View style={styles.desktopCardFooter}>
-              <Text style={styles.desktopMeta}>{bot.runtimeState === "running"
-                ? botText("执行中", "Running")
-                : bot.runtimeState === "queued" ? botText("排队中", "Queued")
-                : archived ? botText("只读", "Read only") : botText("可用", "Available")}</Text>
-              {bot.updatedAt ? <Text numberOfLines={1} style={styles.desktopMeta}>
-                {botText("更新于", "Updated")} {new Date(bot.updatedAt).toLocaleDateString(appLocale)}
-              </Text> : null}
+              <Text style={styles.desktopMeta}>
+                {bot.runtimeState === "running"
+                  ? botText("执行中", "Running")
+                  : bot.runtimeState === "queued"
+                    ? botText("排队中", "Queued")
+                    : archived
+                      ? botText("只读", "Read only")
+                      : botText("可用", "Available")}
+              </Text>
+              {bot.updatedAt ? (
+                <Text numberOfLines={1} style={styles.desktopMeta}>
+                  {botText("更新于", "Updated")}{" "}
+                  {new Date(bot.updatedAt).toLocaleDateString(appLocale)}
+                </Text>
+              ) : null}
             </View>
           </Pressable>
         ))}
       </View>
     );
     return (
-      <DesktopWorkspaceShell actions={<Pressable accessibilityRole="button"
-        accessibilityLabel={searchOpen ? botText("关闭搜索", "Close search") : botText("搜索机器人", "Search BOTs")}
-        onPress={toggleSearch} style={styles.desktopIconButton}>
-        <Icon name={searchOpen ? "x" : "search"} size={18} tintColor={theme.textSecondary} />
-      </Pressable>} sidebar={() => (
-          <ScrollView contentContainerStyle={styles.desktopSidebarContent} keyboardShouldPersistTaps="handled">
-            {!sidebarCollapsed && <>
-              {searchOpen && <TextInput autoFocus value={search} onChangeText={setSearch}
-                accessibilityLabel={botText("搜索机器人", "Search BOTs")} placeholder={botText("搜索机器人", "Search BOTs")}
-                placeholderTextColor={theme.textSecondary} style={styles.desktopSearchInput} />}
-              <Text style={styles.desktopMeta}>{botText("BOT 管理", "BOT management")}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={botText("新建机器人", "Create a BOT")}
-                onPress={createBot} style={styles.desktopSidebarRow}>
-                <Icon name="newThread" size={18} tintColor={theme.accent} />
-                <Text style={{ color: theme.accent }}>{botText("新建 BOT", "New BOT")}</Text>
-              </Pressable>
-              {visibleBots.map((bot) => (
-                <Pressable key={bot.id} accessibilityRole="button"
-                  accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
-                  onPress={() => openBot(bot.id)} accessibilityState={{ selected: selection?.botId === bot.id }} style={[styles.desktopSidebarRow, selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected }]}>
-                  <BotAvatar bot={bot} size={29} />
-                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
+      <DesktopWorkspaceShell
+        actions={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              searchOpen
+                ? botText("关闭搜索", "Close search")
+                : botText("搜索机器人", "Search BOTs")
+            }
+            onPress={toggleSearch}
+            style={styles.desktopIconButton}
+          >
+            <Icon name={searchOpen ? "x" : "search"} size={18} tintColor={theme.textSecondary} />
+          </Pressable>
+        }
+        sidebar={() => (
+          <ScrollView
+            contentContainerStyle={styles.desktopSidebarContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {!sidebarCollapsed && (
+              <>
+                {searchOpen && (
+                  <TextInput
+                    autoFocus
+                    value={search}
+                    onChangeText={setSearch}
+                    accessibilityLabel={botText("搜索机器人", "Search BOTs")}
+                    placeholder={botText("搜索机器人", "Search BOTs")}
+                    placeholderTextColor={theme.textSecondary}
+                    style={styles.desktopSearchInput}
+                  />
+                )}
+                <Text style={styles.desktopMeta}>{botText("BOT 管理", "BOT management")}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={botText("新建机器人", "Create a BOT")}
+                  onPress={createBot}
+                  style={styles.desktopSidebarRow}
+                >
+                  <Icon name="newThread" size={18} tintColor={theme.accent} />
+                  <Text style={{ color: theme.accent }}>{botText("新建 BOT", "New BOT")}</Text>
                 </Pressable>
-              ))}
-              {archivedBots.length ? <Text style={styles.desktopMeta}>{botText("已归档", "Archived")} · {archivedBots.length}</Text> : null}
-              {archivedBots.map((bot) => (
-                <Pressable key={bot.id} accessibilityRole="button"
-                  accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
-                  onPress={() => openBot(bot.id)} accessibilityState={{ selected: selection?.botId === bot.id }} style={[styles.desktopSidebarRow, selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected }]}>
-                  <BotAvatar bot={bot} size={29} />
-                  <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{bot.name}</Text>
-                </Pressable>
-              ))}
-            </>}
+                {visibleBots.map((bot) => (
+                  <Pressable
+                    key={bot.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
+                    onPress={() => openBot(bot.id)}
+                    accessibilityState={{ selected: selection?.botId === bot.id }}
+                    style={[
+                      styles.desktopSidebarRow,
+                      selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected },
+                    ]}
+                  >
+                    <BotAvatar bot={bot} size={29} />
+                    <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                      {bot.name}
+                    </Text>
+                  </Pressable>
+                ))}
+                {archivedBots.length ? (
+                  <Text style={styles.desktopMeta}>
+                    {botText("已归档", "Archived")} · {archivedBots.length}
+                  </Text>
+                ) : null}
+                {archivedBots.map((bot) => (
+                  <Pressable
+                    key={bot.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={botText(`打开 BOT ${bot.name}`, `Open BOT ${bot.name}`)}
+                    onPress={() => openBot(bot.id)}
+                    accessibilityState={{ selected: selection?.botId === bot.id }}
+                    style={[
+                      styles.desktopSidebarRow,
+                      selection?.botId === bot.id && { backgroundColor: theme.backgroundSelected },
+                    ]}
+                  >
+                    <BotAvatar bot={bot} size={29} />
+                    <Text numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                      {bot.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </>
+            )}
           </ScrollView>
-        )}>
-        {selectedContent ?? detailContent ?? <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={styles.desktopContent} keyboardShouldPersistTaps="handled">
-          <View style={styles.desktopMainHeader}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text accessibilityRole="header" style={styles.desktopTitle}>BOT</Text>
-              <Text style={styles.desktopMeta}>{botText("可复用的角色与会话能力", "Reusable roles and session capabilities")}</Text>
+        )}
+      >
+        {selectedContent ?? detailContent ?? (
+          <ScrollView
+            style={{ flex: 1, minWidth: 0 }}
+            contentContainerStyle={styles.desktopContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.desktopMainHeader}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text accessibilityRole="header" style={styles.desktopTitle}>
+                  BOT
+                </Text>
+                <Text style={styles.desktopMeta}>
+                  {botText("可复用的角色与会话能力", "Reusable roles and session capabilities")}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={botText("新建 BOT 角色", "New BOT role")}
+                onPress={createBot}
+                style={styles.desktopCreate}
+              >
+                <Icon name="newThread" size={17} tintColor={theme.accent} />
+                <Text style={{ color: theme.accent }}>{botText("新建", "New")}</Text>
+              </Pressable>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={botText("新建 BOT 角色", "New BOT role")} onPress={createBot}
-              style={styles.desktopCreate}>
-              <Icon name="newThread" size={17} tintColor={theme.accent} />
-              <Text style={{ color: theme.accent }}>{botText("新建", "New")}</Text>
-            </Pressable>
-          </View>
-          {!paired && <Text style={styles.desktopMeta}>{botText("连接 Mac Relay 后可使用 BOT", "Connect to Mac Relay to use BOTs")}</Text>}
-          {botsQuery.isLoading && <ActivityIndicator color={theme.powerBlue} />}
-          {botsQuery.error && <Pressable onPress={() => void botsQuery.refetch()}><Text style={styles.error}>{botError(botsQuery.error)} · {botText("点击重试", "Tap to retry")}</Text></Pressable>}
-          <Text style={styles.sectionTitle}>{botText("BOT 角色", "BOT roles")} · {visibleBots.length}</Text>
-          {renderGrid(visibleBots)}
-          {!visibleBots.length && <Text style={styles.empty}>{term ? botText("没有匹配的 BOT", "No matching BOTs") : botText("还没有 BOT", "No BOTs yet")}</Text>}
-          {archivedBots.length > 0 && <><Text style={styles.sectionTitle}>{botText("已归档", "Archived")} · {archivedBots.length}</Text>{renderGrid(archivedBots, true)}</>}
-        </ScrollView>}
+            {!paired && (
+              <Text style={styles.desktopMeta}>
+                {botText("连接 Mac Relay 后可使用 BOT", "Connect to Mac Relay to use BOTs")}
+              </Text>
+            )}
+            {botsQuery.isLoading && <ActivityIndicator color={theme.powerBlue} />}
+            {botsQuery.error && (
+              <Pressable onPress={() => void botsQuery.refetch()}>
+                <Text style={styles.error}>
+                  {botError(botsQuery.error)} · {botText("点击重试", "Tap to retry")}
+                </Text>
+              </Pressable>
+            )}
+            <Text style={styles.sectionTitle}>
+              {botText("BOT 角色", "BOT roles")} · {visibleBots.length}
+            </Text>
+            {renderGrid(visibleBots)}
+            {!visibleBots.length && (
+              <Text style={styles.empty}>
+                {term
+                  ? botText("没有匹配的 BOT", "No matching BOTs")
+                  : botText("还没有 BOT", "No BOTs yet")}
+              </Text>
+            )}
+            {archivedBots.length > 0 && (
+              <>
+                <Text style={styles.sectionTitle}>
+                  {botText("已归档", "Archived")} · {archivedBots.length}
+                </Text>
+                {renderGrid(archivedBots, true)}
+              </>
+            )}
+          </ScrollView>
+        )}
       </DesktopWorkspaceShell>
     );
   }
@@ -335,19 +465,62 @@ const styles = StyleSheet.create((theme) => ({
   screen: { flex: 1 },
   desktopIconButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   desktopSidebarContent: { flexGrow: 1, padding: 10, gap: 6 },
-  desktopSidebarRow: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 40, borderRadius: 7, padding: 8 },
-  desktopSearchInput: { minHeight: 36, borderRadius: 7, backgroundColor: theme.backgroundElement, paddingHorizontal: 10, color: theme.text },
+  desktopSidebarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    minHeight: 40,
+    borderRadius: 7,
+    padding: 8,
+  },
+  desktopSearchInput: {
+    minHeight: 36,
+    borderRadius: 7,
+    backgroundColor: theme.backgroundElement,
+    paddingHorizontal: 10,
+    color: theme.text,
+  },
   desktopContent: { padding: 24, gap: 16 },
-  desktopMainHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.borderSubtle },
+  desktopMainHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.borderSubtle,
+  },
   desktopTitle: { fontSize: 23, fontWeight: "700" },
-  desktopCreate: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: 8, padding: 10, backgroundColor: theme.backgroundElement },
+  desktopCreate: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderRadius: 8,
+    padding: 10,
+    backgroundColor: theme.backgroundElement,
+  },
   desktopGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  desktopCard: { flexBasis: 280, flexGrow: 1, maxWidth: 420, minHeight: 142, backgroundColor: theme.backgroundElement, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.borderSubtle, borderRadius: 12, padding: 14, gap: 12 },
+  desktopCard: {
+    flexBasis: 280,
+    flexGrow: 1,
+    maxWidth: 420,
+    minHeight: 142,
+    backgroundColor: theme.backgroundElement,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.borderSubtle,
+    borderRadius: 12,
+    padding: 14,
+    gap: 12,
+  },
   desktopCardHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   desktopCardTitle: { fontSize: 15, fontFamily: Fonts.sansSemiBold },
   desktopSummary: { flex: 1, color: theme.textSecondary, fontSize: 13 },
   desktopMeta: { color: theme.textSecondary, fontSize: 12 },
-  desktopCardFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  desktopCardFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
 
   addButton: {
     width: 44,

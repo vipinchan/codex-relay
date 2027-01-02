@@ -49,8 +49,16 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
   const approvalKind = stringDetail(message, "approvalKind");
   const resolvedDecision = stringDetail(message, "approvalDecision");
   const displayedResolution = resolution ?? resolvedDecision;
-  const recordedAnswers=message.details?.approvalAnswers;
-  const answerSummary=Array.isArray(recordedAnswers)?recordedAnswers.flatMap(group=>Array.isArray(group)?group.filter((value):value is string=>typeof value==="string"):[]).join(" / "):"";
+  const recordedAnswers = message.details?.approvalAnswers;
+  const answerSummary = Array.isArray(recordedAnswers)
+    ? recordedAnswers
+        .flatMap((group) =>
+          Array.isArray(group)
+            ? group.filter((value): value is string => typeof value === "string")
+            : [],
+        )
+        .join(" / ")
+    : "";
 
   const isApprovalResolved =
     booleanDetail(message, "approvalResolved") || Boolean(displayedResolution);
@@ -271,7 +279,25 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
               numberOfLines={1}
               style={[styles.detail, needsUserAction && styles.actionDetail]}
             >
-              {displayedResolution ? (approvalKind==="structuredUserInput" ? inputRequestResolutionLabel(message.details?.approvalAnswerKinds,answerSummary,displayedResolution,isChineseAppLocale) : (isChineseAppLocale ? ({"approve":"已确认","approve-for-session":"已确认","cancel":"已跳过","deny":"已拒绝"} as Record<string,string>)[displayedResolution]||displayedResolution : displayedResolution)) : model.detail}
+              {displayedResolution
+                ? approvalKind === "structuredUserInput"
+                  ? inputRequestResolutionLabel(
+                      message.details?.approvalAnswerKinds,
+                      answerSummary,
+                      displayedResolution,
+                      isChineseAppLocale,
+                    )
+                  : isChineseAppLocale
+                    ? (
+                        {
+                          approve: "已确认",
+                          "approve-for-session": "已确认",
+                          cancel: "已跳过",
+                          deny: "已拒绝",
+                        } as Record<string, string>
+                      )[displayedResolution] || displayedResolution
+                    : displayedResolution
+                : model.detail}
             </ThemedText>
           ) : null}
           {!needsUserAction && !displayedResolution ? (
@@ -283,7 +309,7 @@ export function ProtocolActivityCard({ message }: { message: ChatMessage }) {
           <InputRequestSheet
             key={approvalId}
             questions={questions}
-            onSubmit={(answers,kinds) => submitDecision("approve", answers,kinds)}
+            onSubmit={(answers, kinds) => submitDecision("approve", answers, kinds)}
             onSkip={() => submitDecision("cancel")}
           />
         ) : canResolve ? (

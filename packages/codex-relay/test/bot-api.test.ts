@@ -809,17 +809,24 @@ describe("bot conversations", () => {
       body: JSON.stringify({ content: "Use SQLite." }),
     });
     const wrongMember = await app.request(`/v1/bot-conversations/${group.id}/messages`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({requestId: "wrong-member-thread", text: "Must not execute",
-        mentionBotIds: [first.id], expectedMemberThreadId: calls[1]!.threadId}),
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        requestId: "wrong-member-thread",
+        text: "Must not execute",
+        mentionBotIds: [first.id],
+        expectedMemberThreadId: calls[1]!.threadId,
+      }),
     });
     expect(wrongMember.status).toBe(409);
     expect(calls).toHaveLength(2);
     const directMember = await post(`/v1/bot-conversations/${group.id}/messages`, {
-      requestId: "twice", text: "Continue", mentionBotIds: [first.id],
+      requestId: "twice",
+      text: "Continue",
+      mentionBotIds: [first.id],
       expectedMemberThreadId: calls[0]!.threadId,
     });
-    expect(directMember.replies.map((reply: {botId: string}) => reply.botId)).toEqual([first.id]);
+    expect(directMember.replies.map((reply: { botId: string }) => reply.botId)).toEqual([first.id]);
     await waitFor(() => Promise.resolve(calls.length === 3));
     expect(calls[2]!.threadId).toBe(calls[0]!.threadId);
     expect(calls[2]!.prompt).toContain("Use SQLite.");
@@ -1080,7 +1087,7 @@ describe("bot conversations", () => {
     },
   );
 
-  it.each([false,true])("stops a running BOT with scoped member stop=%s", async (scoped) => {
+  it.each([false, true])("stops a running BOT with scoped member stop=%s", async (scoped) => {
     let turnsStarted = 0;
     let interrupted = 0;
     const appServer = {
@@ -1149,15 +1156,23 @@ describe("bot conversations", () => {
     expect(sent.status).toBe(201);
     await waitFor(() => Promise.resolve(turnsStarted === 1));
     if (scoped) {
-      const wrong = await post(`/v1/bot-conversations/${conversation.id}/stop?memberBotId=${a.id}&memberThreadId=wrong`, {});
+      const wrong = await post(
+        `/v1/bot-conversations/${conversation.id}/stop?memberBotId=${a.id}&memberThreadId=wrong`,
+        {},
+      );
       expect(wrong.status).toBe(409);
-      const memberStop=await post(`/v1/bot-conversations/${conversation.id}/stop?memberBotId=${a.id}&memberThreadId=thread-1`,{});
+      const memberStop = await post(
+        `/v1/bot-conversations/${conversation.id}/stop?memberBotId=${a.id}&memberThreadId=thread-1`,
+        {},
+      );
       expect(memberStop.status).toBe(200);
       expect((await memberStop.json()).interruptedReplyIds).toHaveLength(1);
       await waitFor(() => Promise.resolve(turnsStarted === 2));
-      const {messages: after}=await (await app.request(`/v1/bot-conversations/${conversation.id}/messages`)).json();
-      expect(after.find((m:any)=>m.sender==="bot"&&m.botId===b.id).status).toBe("running");
-      const cleanup=await post(`/v1/bot-conversations/${conversation.id}/stop`,{});
+      const { messages: after } = await (
+        await app.request(`/v1/bot-conversations/${conversation.id}/messages`)
+      ).json();
+      expect(after.find((m: any) => m.sender === "bot" && m.botId === b.id).status).toBe("running");
+      const cleanup = await post(`/v1/bot-conversations/${conversation.id}/stop`, {});
       expect(cleanup.status).toBe(200);
       return;
     }

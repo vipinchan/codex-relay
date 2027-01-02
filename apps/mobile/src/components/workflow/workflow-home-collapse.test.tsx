@@ -1,4 +1,17 @@
-vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({ DesktopWorkspaceShell: ({ children, sidebar }: { children: React.ReactNode; sidebar: (collapsed: boolean) => React.ReactNode }) => <>{sidebar(false)}{children}</> }));
+vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({
+  DesktopWorkspaceShell: ({
+    children,
+    sidebar,
+  }: {
+    children: React.ReactNode;
+    sidebar: (collapsed: boolean) => React.ReactNode;
+  }) => (
+    <>
+      {sidebar(false)}
+      {children}
+    </>
+  ),
+}));
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -24,15 +37,48 @@ vi.mock("react", async (importOriginal) => {
     ...actual,
     useState: (initial: unknown) => {
       if (typeof initial === "function" && initial() instanceof Set) {
-        return [state.collapsed, (update: (value: Set<string>) => Set<string>) => {
-          state.collapsed = update(state.collapsed);
-        }];
+        return [
+          state.collapsed,
+          (update: (value: Set<string>) => Set<string>) => {
+            state.collapsed = update(state.collapsed);
+          },
+        ];
       }
-      if (typeof initial === "function" && initial() === "all") return [state.category, (next: string) => { state.category = next; }];
-      if (typeof initial === "function" && Array.isArray(initial())) return [state.pane, (next: any) => { state.pane = typeof next === "function" ? next(state.pane) : next; }];
-      if (initial === "all" && state.mode==="runs") return [state.runFilter,(next:string)=>{state.runFilter=next}];
-      if (initial === "runs") return [state.mode, (value: string) => { state.mode = value; }];
-      if (initial === "") return [state.query, (value: string) => { state.query = value; }];
+      if (typeof initial === "function" && initial() === "all")
+        return [
+          state.category,
+          (next: string) => {
+            state.category = next;
+          },
+        ];
+      if (typeof initial === "function" && Array.isArray(initial()))
+        return [
+          state.pane,
+          (next: any) => {
+            state.pane = typeof next === "function" ? next(state.pane) : next;
+          },
+        ];
+      if (initial === "all" && state.mode === "runs")
+        return [
+          state.runFilter,
+          (next: string) => {
+            state.runFilter = next;
+          },
+        ];
+      if (initial === "runs")
+        return [
+          state.mode,
+          (value: string) => {
+            state.mode = value;
+          },
+        ];
+      if (initial === "")
+        return [
+          state.query,
+          (value: string) => {
+            state.query = value;
+          },
+        ];
       return actual.useState(initial);
     },
   };
@@ -41,7 +87,11 @@ vi.mock("react-native", () => ({
   ActivityIndicator: () => null,
   Pressable: ({ children, accessibilityLabel, accessibilityState, disabled, onPress }: any) => {
     if (accessibilityLabel) state.actions[accessibilityLabel] = onPress;
-    return <button disabled={disabled} aria-expanded={accessibilityState?.expanded}>{children}</button>;
+    return (
+      <button disabled={disabled} aria-expanded={accessibilityState?.expanded}>
+        {children}
+      </button>
+    );
   },
   ScrollView: ({ children }: any) => children,
   TextInput: () => null,
@@ -54,15 +104,28 @@ vi.mock("react-native-unistyles", () => ({
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
 }));
 vi.mock("expo-router", () => ({ router: { push: state.push, navigate: state.navigate } }));
-vi.mock("@/components/chat/desktop-navigation-context", () => ({ useDesktopNavigation: () => state.desktop ? { sidebarCollapsed: false } : undefined }));
+vi.mock("@/components/chat/desktop-navigation-context", () => ({
+  useDesktopNavigation: () => (state.desktop ? { sidebarCollapsed: false } : undefined),
+}));
 vi.mock("@/components/chat/DesktopNavigationRail", () => ({ DesktopNavigationRail: () => null }));
-vi.mock("./DesktopWorkflowTable", () => ({ DesktopWorkflowTable: ({ rows }: any) => rows.map((row: any) => { state.actions[row.cells[0]] = row.onOpen; return row.cells[0]; }) }));
-vi.mock("@/components/ui/icon", () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }));
+vi.mock("./DesktopWorkflowTable", () => ({
+  DesktopWorkflowTable: ({ rows }: any) =>
+    rows.map((row: any) => {
+      state.actions[row.cells[0]] = row.onOpen;
+      return row.cells[0];
+    }),
+}));
+vi.mock("@/components/ui/icon", () => ({
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+}));
 vi.mock("@/components/ui/text", () => ({ Text: ({ children }: any) => children }));
 vi.mock("@/components/ui/searchable-list-header", () => ({
   SearchableListHeader: ({ rightAction }: any) => rightAction,
 }));
-vi.mock("@/components/bots/bot-ui", () => ({ botText: (_zh: string, en: string) => en, botError: String }));
+vi.mock("@/components/bots/bot-ui", () => ({
+  botText: (_zh: string, en: string) => en,
+  botError: String,
+}));
 vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({}) }));
 vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: () => ({}) }));
 vi.mock("@/lib/codex-relay-api", () => ({
@@ -74,10 +137,22 @@ vi.mock("@/lib/codex-relay-api", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data: queryKey[0] === "workflow-protocol" ? { workflowProtocol: state.workflowProtocol } : queryKey[0] === "workflow-runs"
-      ? [{ id: "r", name: "Alpha Pipeline Run", templateName: "Example", templateVersion: 1,
-          workspacePath: "/fixture", stages: [], state: "completed" }]
-      : [{ id: "t", name: "Alpha Pipeline Template", publishedVersion: 1, stages: [] }],
+    data:
+      queryKey[0] === "workflow-protocol"
+        ? { workflowProtocol: state.workflowProtocol }
+        : queryKey[0] === "workflow-runs"
+          ? [
+              {
+                id: "r",
+                name: "Alpha Pipeline Run",
+                templateName: "Example",
+                templateVersion: 1,
+                workspacePath: "/fixture",
+                stages: [],
+                state: "completed",
+              },
+            ]
+          : [{ id: "t", name: "Alpha Pipeline Template", publishedVersion: 1, stages: [] }],
   }),
 }));
 vi.mock("./WorkflowGroups", () => ({
@@ -91,7 +166,13 @@ vi.mock("./WorkflowGroups", () => ({
   },
 }));
 
-vi.mock("./WorkflowPaneScreen", () => ({ WorkflowPaneScreen: ({ route }: any) => <span>Right pane: {route.pathname} {route.params.id}</span> }));
+vi.mock("./WorkflowPaneScreen", () => ({
+  WorkflowPaneScreen: ({ route }: any) => (
+    <span>
+      Right pane: {route.pathname} {route.params.id}
+    </span>
+  ),
+}));
 import { WorkflowHome } from "./WorkflowHome";
 const render = () => renderToStaticMarkup(<WorkflowHome />);
 
@@ -170,7 +251,8 @@ it("filters both instances and templates with three stable sidebar categories", 
 });
 it("opens a Pipeline run in the right pane without replacing the desktop workspace", () => {
   state.desktop = true;
-  render(); state.actions["Alpha Pipeline Run"]();
+  render();
+  state.actions["Alpha Pipeline Run"]();
   const html = render();
   expect(html).toContain("Right pane: /workflow-run/[id] r");
   expect(html).toContain("Workflow management");
@@ -178,14 +260,14 @@ it("opens a Pipeline run in the right pane without replacing the desktop workspa
   expect(state.push).not.toHaveBeenCalled();
 });
 
-it("places run counts under the Pipeline heading and never hides Group instances when filtering Pipeline",()=>{
-  state.desktop=true;
-  let html=render();
+it("places run counts under the Pipeline heading and never hides Group instances when filtering Pipeline", () => {
+  state.desktop = true;
+  let html = render();
   expect(html).toContain("Completed 1");
   expect(html).toContain("Running 0");
   expect(html.indexOf("Pipeline instances")).toBeLessThan(html.indexOf("Running 0"));
   state.actions["Running 0"]();
-  html=render();
+  html = render();
   expect(html).not.toContain("Alpha Pipeline Run");
   expect(html).toContain("Completed 1");
   expect(html).toContain("Group runs visible");

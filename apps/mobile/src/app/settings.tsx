@@ -66,7 +66,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
   const desktopNav = useDesktopNavigation();
   const desktop = embedded ? desktopNav : undefined;
   const [settingsSection, setSettingsSection] = useState("all");
-  const showSection = (id: string) => !desktop || settingsSection === "all" || settingsSection === id;
+  const showSection = (id: string) =>
+    !desktop || settingsSection === "all" || settingsSection === id;
   const { getPushNotificationSettings, registerPushNotifications, unregisterPushNotifications } =
     useComputerOperations({
       getPushNotificationSettings: rawGetPushNotificationSettings,
@@ -100,7 +101,8 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
   const [pushNotificationsUpdating, setPushNotificationsUpdating] = useState(false);
   const pushNotificationsSupported = supportsPushNotifications();
   const showNotificationSettings = hasPairedSession;
-  const notificationControlsDisabled = !pushNotificationsSupported || pushNotificationsLoading || pushNotificationsUpdating;
+  const notificationControlsDisabled =
+    !pushNotificationsSupported || pushNotificationsLoading || pushNotificationsUpdating;
   const rateLimitRows = visibleRateLimitRows(rateLimitsQuery.data?.buckets ?? []);
   const isAppUpdatePending =
     appUpdate.status === "downloading" ||
@@ -213,7 +215,10 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     hapticWarning();
     Alert.alert(
       appText("移除当前配对？", "Remove current pairing?"),
-      appText("仅从本设备移除此电脑，其他已保存电脑及 Mac 上的任务不受影响。", "This removes this computer from your phone. Other saved computers and tasks on your Mac are kept."),
+      appText(
+        "仅从本设备移除此电脑，其他已保存电脑及 Mac 上的任务不受影响。",
+        "This removes this computer from your phone. Other saved computers and tasks on your Mac are kept.",
+      ),
       [
         { text: appText("取消", "Cancel"), style: "cancel" },
         {
@@ -334,104 +339,114 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
           style={styles.scroll}
         >
           {showSection("appearance") && <AppearanceSettings />}
-          {showSection("project") && <Animated.View layout={settingsLayoutTransition} style={styles.section}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-              {appText("项目", "Project")}
-            </ThemedText>
-            <Animated.View layout={settingsLayoutTransition} style={styles.projectLinkList}>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={appText("打开 Codex Relay GitHub 仓库", "Open Codex Relay GitHub repository")}
-                onPress={() => openProjectLink(codexRelayRepositoryUrl)}
-                style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
-              >
-                <View style={styles.projectLinkIcon}>
-                  <FaGithub size={17} color={theme.text} />
-                </View>
-                <View style={styles.projectLinkCopy}>
-                  <ThemedText type="smallBold" style={styles.projectLinkTitle}>
-                    GitHub
-                  </ThemedText>
-                  <ThemedText
-                    type="code"
-                    themeColor="textSecondary"
-                    style={styles.projectLinkSubtitle}
-                    numberOfLines={1}
-                  >
-                    {codexRelayRepositoryLabel}
-                  </ThemedText>
-                </View>
-                <Icon name="externalLink" size={15} tintColor={theme.textSecondary} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={appText("打开 gronxb GitHub 赞助页", "Open gronxb GitHub Sponsors")}
-                onPress={() => openProjectLink(codexRelaySponsorUrl)}
-                style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
-              >
-                <View style={[styles.projectLinkIcon, styles.projectLinkIconSponsor]}>
-                  <Heart size={16} color={theme.sponsor} fill={theme.sponsor} />
-                </View>
-                <View style={styles.projectLinkCopy}>
-                  <ThemedText type="smallBold" style={styles.projectLinkTitle}>
-                    {appText("赞助", "Sponsor")}
-                  </ThemedText>
-                  <ThemedText
-                    type="code"
-                    themeColor="textSecondary"
-                    style={styles.projectLinkSubtitle}
-                    numberOfLines={1}
-                  >
-                    {codexRelaySponsorLabel}
-                  </ThemedText>
-                </View>
-                <Icon name="externalLink" size={15} tintColor={theme.textSecondary} />
-              </Pressable>
-            </Animated.View>
-          </Animated.View>}
-
-          {showSection("usage") && <Animated.View layout={settingsLayoutTransition} style={styles.section}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
-              {appText("使用额度", "Usage Limits")}
-            </ThemedText>
-            <Animated.View layout={settingsLayoutTransition} style={styles.usageCard}>
-              {rateLimitRows.length > 0 ? (
-                rateLimitRows.map((row, index) => (
-                  <RateLimitProgressRow
-                    key={row.id}
-                    label={row.label}
-                    remainingText={formatRateLimitRemaining(row.window)}
-                    remainingPercent={row.window.remainingPercent}
-                    usedPercent={row.window.usedPercent}
-                    showDivider={index < rateLimitRows.length - 1}
-                  />
-                ))
-              ) : (
-                <Animated.View
-                  key="usage-empty"
-                  entering={settingsEnterTransition}
-                  exiting={settingsExitTransition}
-                  layout={settingsLayoutTransition}
-                  style={styles.usageRow}
+          {showSection("project") && (
+            <Animated.View layout={settingsLayoutTransition} style={styles.section}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
+                {appText("项目", "Project")}
+              </ThemedText>
+              <Animated.View layout={settingsLayoutTransition} style={styles.projectLinkList}>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={appText(
+                    "打开 Codex Relay GitHub 仓库",
+                    "Open Codex Relay GitHub repository",
+                  )}
+                  onPress={() => openProjectLink(codexRelayRepositoryUrl)}
+                  style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
                 >
-                  <View style={styles.usageCopy}>
-                    <ThemedText type="smallBold" style={styles.usageTitle}>
-                      {appText("额度限制", "Rate limits")}
+                  <View style={styles.projectLinkIcon}>
+                    <FaGithub size={17} color={theme.text} />
+                  </View>
+                  <View style={styles.projectLinkCopy}>
+                    <ThemedText type="smallBold" style={styles.projectLinkTitle}>
+                      GitHub
                     </ThemedText>
                     <ThemedText
-                      type="small"
+                      type="code"
                       themeColor="textSecondary"
-                      style={styles.usageSubtitle}
+                      style={styles.projectLinkSubtitle}
+                      numberOfLines={1}
                     >
-                      {rateLimitsQuery.isFetching
-                        ? appText("正在查询当前用量", "Checking current usage")
-                        : appText("当前运行环境无法获取", "Unavailable from this runtime")}
+                      {codexRelayRepositoryLabel}
                     </ThemedText>
                   </View>
-                </Animated.View>
-              )}
+                  <Icon name="externalLink" size={15} tintColor={theme.textSecondary} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={appText(
+                    "打开 gronxb GitHub 赞助页",
+                    "Open gronxb GitHub Sponsors",
+                  )}
+                  onPress={() => openProjectLink(codexRelaySponsorUrl)}
+                  style={({ pressed }) => [styles.projectLinkRow, pressed && styles.pressed]}
+                >
+                  <View style={[styles.projectLinkIcon, styles.projectLinkIconSponsor]}>
+                    <Heart size={16} color={theme.sponsor} fill={theme.sponsor} />
+                  </View>
+                  <View style={styles.projectLinkCopy}>
+                    <ThemedText type="smallBold" style={styles.projectLinkTitle}>
+                      {appText("赞助", "Sponsor")}
+                    </ThemedText>
+                    <ThemedText
+                      type="code"
+                      themeColor="textSecondary"
+                      style={styles.projectLinkSubtitle}
+                      numberOfLines={1}
+                    >
+                      {codexRelaySponsorLabel}
+                    </ThemedText>
+                  </View>
+                  <Icon name="externalLink" size={15} tintColor={theme.textSecondary} />
+                </Pressable>
+              </Animated.View>
             </Animated.View>
-          </Animated.View>}
+          )}
+
+          {showSection("usage") && (
+            <Animated.View layout={settingsLayoutTransition} style={styles.section}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.sectionLabel}>
+                {appText("使用额度", "Usage Limits")}
+              </ThemedText>
+              <Animated.View layout={settingsLayoutTransition} style={styles.usageCard}>
+                {rateLimitRows.length > 0 ? (
+                  rateLimitRows.map((row, index) => (
+                    <RateLimitProgressRow
+                      key={row.id}
+                      label={row.label}
+                      remainingText={formatRateLimitRemaining(row.window)}
+                      remainingPercent={row.window.remainingPercent}
+                      usedPercent={row.window.usedPercent}
+                      showDivider={index < rateLimitRows.length - 1}
+                    />
+                  ))
+                ) : (
+                  <Animated.View
+                    key="usage-empty"
+                    entering={settingsEnterTransition}
+                    exiting={settingsExitTransition}
+                    layout={settingsLayoutTransition}
+                    style={styles.usageRow}
+                  >
+                    <View style={styles.usageCopy}>
+                      <ThemedText type="smallBold" style={styles.usageTitle}>
+                        {appText("额度限制", "Rate limits")}
+                      </ThemedText>
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        style={styles.usageSubtitle}
+                      >
+                        {rateLimitsQuery.isFetching
+                          ? appText("正在查询当前用量", "Checking current usage")
+                          : appText("当前运行环境无法获取", "Unavailable from this runtime")}
+                      </ThemedText>
+                    </View>
+                  </Animated.View>
+                )}
+              </Animated.View>
+            </Animated.View>
+          )}
 
           {showSection("computers") && <ComputerSettings />}
 
@@ -447,31 +462,52 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                   style={styles.notificationIntro}
                 >
                   {pushNotificationsSupported
-                    ? appText("仅发送通用提醒，会话内容保留在已配对电脑中。", "Generic alerts only. Chat content stays on your paired computer.")
-                    : appText("当前平台暂不支持推送通知。", "Push notifications are not available on this platform.")}
+                    ? appText(
+                        "仅发送通用提醒，会话内容保留在已配对电脑中。",
+                        "Generic alerts only. Chat content stays on your paired computer.",
+                      )
+                    : appText(
+                        "当前平台暂不支持推送通知。",
+                        "Push notifications are not available on this platform.",
+                      )}
                 </ThemedText>
                 <PushNotificationToggle
-                  accessibilityLabel={appText("Codex 完成一轮时通知", "Notify when a Codex turn ends")}
+                  accessibilityLabel={appText(
+                    "Codex 完成一轮时通知",
+                    "Notify when a Codex turn ends",
+                  )}
                   disabled={notificationControlsDisabled}
                   onValueChange={(value) =>
                     void updatePushNotificationPreference("turnTerminal", value)
                   }
-                  subtitle={appText("Codex 一轮执行完成或失败时", "When Codex completes or fails a turn")}
+                  subtitle={appText(
+                    "Codex 一轮执行完成或失败时",
+                    "When Codex completes or fails a turn",
+                  )}
                   title={appText("执行完成", "Turn complete")}
                   value={pushNotificationPreferences.turnTerminal}
                 />
                 <PushNotificationToggle
-                  accessibilityLabel={appText("执行完成通知中包含 Codex 剩余额度", "Include remaining Codex usage in turn-complete notifications")}
+                  accessibilityLabel={appText(
+                    "执行完成通知中包含 Codex 剩余额度",
+                    "Include remaining Codex usage in turn-complete notifications",
+                  )}
                   disabled={notificationControlsDisabled}
                   onValueChange={(value) =>
                     void updatePushNotificationPreference("includeRemainingUsage", value)
                   }
-                  subtitle={appText("显示执行后的最低剩余额度", "Show the lowest remaining Codex limit after a turn")}
+                  subtitle={appText(
+                    "显示执行后的最低剩余额度",
+                    "Show the lowest remaining Codex limit after a turn",
+                  )}
                   title={appText("剩余额度", "Remaining usage")}
                   value={pushNotificationPreferences.includeRemainingUsage}
                 />
                 <PushNotificationToggle
-                  accessibilityLabel={appText("Codex 需要操作时通知", "Notify when Codex needs action")}
+                  accessibilityLabel={appText(
+                    "Codex 需要操作时通知",
+                    "Notify when Codex needs action",
+                  )}
                   disabled={notificationControlsDisabled}
                   onValueChange={(value) =>
                     void updatePushNotificationPreference("actionRequired", value)
@@ -487,7 +523,10 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
                     void updatePushNotificationPreference("workflowUpdates", value)
                   }
                   showDivider={false}
-                  subtitle={appText("工作流需要审批或输入、发生阻塞或完成时", "When a Workflow needs approval or input, is blocked, or completes")}
+                  subtitle={appText(
+                    "工作流需要审批或输入、发生阻塞或完成时",
+                    "When a Workflow needs approval or input, is blocked, or completes",
+                  )}
                   title={appText("工作流进展", "Workflow updates")}
                   value={pushNotificationPreferences.workflowUpdates ?? false}
                 />
@@ -527,154 +566,173 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
             </Animated.View>
           ) : null}
 
-          {showSection("version") && <Animated.View layout={settingsLayoutTransition} style={styles.versionFooter}>
-            <Animated.View layout={settingsLayoutTransition} style={styles.versionRow}>
-              <Pressable
-                accessible={false}
-                hitSlop={12}
-                onPress={revealHotUpdaterLogs}
-                style={styles.versionTapTarget}
-              >
-                <View style={styles.versionIcon}>
-                  <Icon
-                    name={isAppUpdatePending ? "refresh" : "permissionsAuto"}
-                    size={12}
-                    tintColor={isAppUpdatePending ? theme.success : theme.textSecondary}
-                  />
-                </View>
-                <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
-                  {appText("版本", "Version")} {releaseVersionLabel}
-                  {appUpdate.status === "manual" ? appText(" · 本地版本", " · local build") : null}
-                  {appUpdate.status === "checking" ? appText(" · 检查中", " · checking") : null}
-                  {appUpdate.status === "current" ? appText(" · 已是最新版本", " · current") : null}
-                  {appUpdate.status === "downloading" ? appText(" · 下载中", " · downloading") : null}
-                  {appUpdate.status === "ready" ? appText(" · 待重启", " · restart ready") : null}
-                  {appUpdate.status === "error" ? appText(" · 检查失败", " · check failed") : null}
-                  {appliedBundleSuffix ? ` · bundle ${appliedBundleSuffix}` : null}
-                </ThemedText>
-              </Pressable>
-              {isAppUpdatePending ? (
+          {showSection("version") && (
+            <Animated.View layout={settingsLayoutTransition} style={styles.versionFooter}>
+              <Animated.View layout={settingsLayoutTransition} style={styles.versionRow}>
+                <Pressable
+                  accessible={false}
+                  hitSlop={12}
+                  onPress={revealHotUpdaterLogs}
+                  style={styles.versionTapTarget}
+                >
+                  <View style={styles.versionIcon}>
+                    <Icon
+                      name={isAppUpdatePending ? "refresh" : "permissionsAuto"}
+                      size={12}
+                      tintColor={isAppUpdatePending ? theme.success : theme.textSecondary}
+                    />
+                  </View>
+                  <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
+                    {appText("版本", "Version")} {releaseVersionLabel}
+                    {appUpdate.status === "manual"
+                      ? appText(" · 本地版本", " · local build")
+                      : null}
+                    {appUpdate.status === "checking" ? appText(" · 检查中", " · checking") : null}
+                    {appUpdate.status === "current"
+                      ? appText(" · 已是最新版本", " · current")
+                      : null}
+                    {appUpdate.status === "downloading"
+                      ? appText(" · 下载中", " · downloading")
+                      : null}
+                    {appUpdate.status === "ready" ? appText(" · 待重启", " · restart ready") : null}
+                    {appUpdate.status === "error"
+                      ? appText(" · 检查失败", " · check failed")
+                      : null}
+                    {appliedBundleSuffix ? ` · bundle ${appliedBundleSuffix}` : null}
+                  </ThemedText>
+                </Pressable>
+                {isAppUpdatePending ? (
+                  <Animated.View
+                    key="app-update-action"
+                    entering={settingsEnterTransition}
+                    exiting={settingsExitTransition}
+                    layout={settingsLayoutTransition}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        appUpdate.status === "ready"
+                          ? appText("重启应用", "Restart app")
+                          : appText("正在准备应用更新", "Preparing app update")
+                      }
+                      disabled={isAppUpdateActionDisabled}
+                      onPress={() => void applyAppUpdate()}
+                      style={({ pressed }) => [
+                        styles.versionButton,
+                        isAppUpdateActionDisabled && styles.versionButtonDisabled,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <ThemedText type="code" style={styles.versionButtonText}>
+                        {appUpdateActionLabel}
+                      </ThemedText>
+                    </Pressable>
+                  </Animated.View>
+                ) : null}
+              </Animated.View>
+              {isAppUpdatePending && appUpdate.updateInfo?.message ? (
                 <Animated.View
-                  key="app-update-action"
+                  key="app-update-message"
                   entering={settingsEnterTransition}
                   exiting={settingsExitTransition}
                   layout={settingsLayoutTransition}
                 >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      appUpdate.status === "ready" ? appText("重启应用", "Restart app") : appText("正在准备应用更新", "Preparing app update")
-                    }
-                    disabled={isAppUpdateActionDisabled}
-                    onPress={() => void applyAppUpdate()}
-                    style={({ pressed }) => [
-                      styles.versionButton,
-                      isAppUpdateActionDisabled && styles.versionButtonDisabled,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <ThemedText type="code" style={styles.versionButtonText}>
-                      {appUpdateActionLabel}
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.versionMessage}>
+                    {appUpdate.updateInfo.message}
+                  </ThemedText>
+                </Animated.View>
+              ) : null}
+              {showHotUpdaterLogs ? (
+                <Animated.View
+                  key="hot-updater-logs"
+                  entering={settingsEnterTransition}
+                  exiting={settingsExitTransition}
+                  layout={settingsLayoutTransition}
+                  style={styles.hotUpdaterLogPanel}
+                >
+                  <View style={styles.hotUpdaterLogHeader}>
+                    <ThemedText type="smallBold" style={styles.hotUpdaterLogTitle}>
+                      Logs ({HotUpdater.getCohort()})
                     </ThemedText>
-                  </Pressable>
+                    <View style={styles.hotUpdaterLogActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={appText("清除更新日志", "Clear HotUpdater logs")}
+                        onPress={clearHotUpdaterLogs}
+                        style={({ pressed }) => [
+                          styles.hotUpdaterLogButton,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
+                          {appText("清除", "Clear")}
+                        </ThemedText>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={appText("隐藏更新日志", "Hide HotUpdater logs")}
+                        onPress={() => setShowHotUpdaterLogs(false)}
+                        style={({ pressed }) => [
+                          styles.hotUpdaterLogButton,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
+                          {appText("隐藏", "Hide")}
+                        </ThemedText>
+                      </Pressable>
+                    </View>
+                  </View>
+                  <View style={styles.hotUpdaterConfigRow}>
+                    <ThemedText type="code" style={styles.hotUpdaterConfigLabel}>
+                      {appText("基础地址", "Base URL")}
+                    </ThemedText>
+                    <ThemedText
+                      type="code"
+                      style={[
+                        styles.hotUpdaterConfigValue,
+                        !hotUpdaterBaseUrl && styles.hotUpdaterConfigValueMissing,
+                      ]}
+                    >
+                      {hotUpdaterBaseUrlStatus}
+                    </ThemedText>
+                  </View>
+                  {hotUpdaterLogs.length > 0 ? (
+                    hotUpdaterLogs.map((entry) => (
+                      <View key={entry.id} style={styles.hotUpdaterLogRow}>
+                        <ThemedText type="code" style={styles.hotUpdaterLogMeta}>
+                          {formatHotUpdaterLogTime(entry.timestamp)} · {entry.level.toUpperCase()}
+                        </ThemedText>
+                        <ThemedText type="small" style={styles.hotUpdaterLogMessage}>
+                          {entry.message}
+                        </ThemedText>
+                        {entry.details ? (
+                          <ThemedText
+                            type="code"
+                            themeColor="textSecondary"
+                            style={styles.hotUpdaterLogDetails}
+                          >
+                            {entry.details}
+                          </ThemedText>
+                        ) : null}
+                      </View>
+                    ))
+                  ) : (
+                    <ThemedText
+                      type="small"
+                      themeColor="textSecondary"
+                      style={styles.versionMessage}
+                    >
+                      {appText(
+                        "本次会话未记录在线更新下载事件。",
+                        "No OTA download events captured in this session.",
+                      )}
+                    </ThemedText>
+                  )}
                 </Animated.View>
               ) : null}
             </Animated.View>
-            {isAppUpdatePending && appUpdate.updateInfo?.message ? (
-              <Animated.View
-                key="app-update-message"
-                entering={settingsEnterTransition}
-                exiting={settingsExitTransition}
-                layout={settingsLayoutTransition}
-              >
-                <ThemedText type="small" themeColor="textSecondary" style={styles.versionMessage}>
-                  {appUpdate.updateInfo.message}
-                </ThemedText>
-              </Animated.View>
-            ) : null}
-            {showHotUpdaterLogs ? (
-              <Animated.View
-                key="hot-updater-logs"
-                entering={settingsEnterTransition}
-                exiting={settingsExitTransition}
-                layout={settingsLayoutTransition}
-                style={styles.hotUpdaterLogPanel}
-              >
-                <View style={styles.hotUpdaterLogHeader}>
-                  <ThemedText type="smallBold" style={styles.hotUpdaterLogTitle}>
-                    Logs ({HotUpdater.getCohort()})
-                  </ThemedText>
-                  <View style={styles.hotUpdaterLogActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={appText("清除更新日志", "Clear HotUpdater logs")}
-                      onPress={clearHotUpdaterLogs}
-                      style={({ pressed }) => [
-                        styles.hotUpdaterLogButton,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
-                        {appText("清除", "Clear")}
-                      </ThemedText>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={appText("隐藏更新日志", "Hide HotUpdater logs")}
-                      onPress={() => setShowHotUpdaterLogs(false)}
-                      style={({ pressed }) => [
-                        styles.hotUpdaterLogButton,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <ThemedText type="code" style={styles.hotUpdaterLogButtonText}>
-                        {appText("隐藏", "Hide")}
-                      </ThemedText>
-                    </Pressable>
-                  </View>
-                </View>
-                <View style={styles.hotUpdaterConfigRow}>
-                  <ThemedText type="code" style={styles.hotUpdaterConfigLabel}>
-                    {appText("基础地址", "Base URL")}
-                  </ThemedText>
-                  <ThemedText
-                    type="code"
-                    style={[
-                      styles.hotUpdaterConfigValue,
-                      !hotUpdaterBaseUrl && styles.hotUpdaterConfigValueMissing,
-                    ]}
-                  >
-                    {hotUpdaterBaseUrlStatus}
-                  </ThemedText>
-                </View>
-                {hotUpdaterLogs.length > 0 ? (
-                  hotUpdaterLogs.map((entry) => (
-                    <View key={entry.id} style={styles.hotUpdaterLogRow}>
-                      <ThemedText type="code" style={styles.hotUpdaterLogMeta}>
-                        {formatHotUpdaterLogTime(entry.timestamp)} · {entry.level.toUpperCase()}
-                      </ThemedText>
-                      <ThemedText type="small" style={styles.hotUpdaterLogMessage}>
-                        {entry.message}
-                      </ThemedText>
-                      {entry.details ? (
-                        <ThemedText
-                          type="code"
-                          themeColor="textSecondary"
-                          style={styles.hotUpdaterLogDetails}
-                        >
-                          {entry.details}
-                        </ThemedText>
-                      ) : null}
-                    </View>
-                  ))
-                ) : (
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.versionMessage}>
-                    {appText("本次会话未记录在线更新下载事件。", "No OTA download events captured in this session.")}
-                  </ThemedText>
-                )}
-              </Animated.View>
-            ) : null}
-          </Animated.View>}
+          )}
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -691,16 +749,45 @@ export default function SettingsScreen({ embedded = false }: { embedded?: boolea
     ["version", appText("版本", "Version")],
   ];
   return (
-    <DesktopWorkspaceShell sidebar={(collapsed) => !collapsed ? (
-      <ScrollView contentContainerStyle={{ padding: 10, gap: 6 }}>
-        <ThemedText themeColor="textSecondary" style={{ fontSize: 12, paddingVertical: 8 }}>{appText("设置管理", "Settings")}</ThemedText>
-        {sections.map(([id,label]) => <Pressable key={id} accessibilityRole="button" accessibilityLabel={label}
-          accessibilityState={{ selected: settingsSection === id }} onPress={() => setSettingsSection(id)}
-          style={{ minHeight: 40, borderRadius: 7, padding: 10, justifyContent: "center", backgroundColor: settingsSection === id ? theme.backgroundSelected : "transparent" }}>
-          <ThemedText style={{ color: settingsSection === id ? theme.accent : theme.text, fontWeight: settingsSection === id ? "600" : "400" }}>{label}</ThemedText>
-        </Pressable>)}
-      </ScrollView>
-    ) : null}>{page}</DesktopWorkspaceShell>
+    <DesktopWorkspaceShell
+      sidebar={(collapsed) =>
+        !collapsed ? (
+          <ScrollView contentContainerStyle={{ padding: 10, gap: 6 }}>
+            <ThemedText themeColor="textSecondary" style={{ fontSize: 12, paddingVertical: 8 }}>
+              {appText("设置管理", "Settings")}
+            </ThemedText>
+            {sections.map(([id, label]) => (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: settingsSection === id }}
+                onPress={() => setSettingsSection(id)}
+                style={{
+                  minHeight: 40,
+                  borderRadius: 7,
+                  padding: 10,
+                  justifyContent: "center",
+                  backgroundColor:
+                    settingsSection === id ? theme.backgroundSelected : "transparent",
+                }}
+              >
+                <ThemedText
+                  style={{
+                    color: settingsSection === id ? theme.accent : theme.text,
+                    fontWeight: settingsSection === id ? "600" : "400",
+                  }}
+                >
+                  {label}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null
+      }
+    >
+      {page}
+    </DesktopWorkspaceShell>
   );
 }
 
@@ -777,7 +864,11 @@ function RateLimitProgressRow({
       <View style={styles.usageHeader}>
         <View style={styles.usageCopy}>
           <ThemedText type="smallBold" style={styles.usageTitle} numberOfLines={1}>
-            {label === "Weekly" ? appText("每周", "Weekly") : label === "Daily" ? appText("每日", "Daily") : label}
+            {label === "Weekly"
+              ? appText("每周", "Weekly")
+              : label === "Daily"
+                ? appText("每日", "Daily")
+                : label}
           </ThemedText>
           <ThemedText
             type="small"
@@ -785,7 +876,10 @@ function RateLimitProgressRow({
             style={styles.usageSubtitle}
             numberOfLines={1}
           >
-            {appText(`剩余 ${remainingText.replace(" until ", "，重置于 ")}`, `${remainingText} left`)}
+            {appText(
+              `剩余 ${remainingText.replace(" until ", "，重置于 ")}`,
+              `${remainingText} left`,
+            )}
           </ThemedText>
         </View>
         <View style={[styles.usagePercentBadge, { borderColor: progressColor }]}>

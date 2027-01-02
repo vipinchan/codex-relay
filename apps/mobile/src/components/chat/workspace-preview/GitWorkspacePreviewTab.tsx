@@ -20,10 +20,7 @@ import {
   SheetSelectedDot,
 } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  type AppIconName,
-  Icon,
-} from "@/components/ui/icon";
+import { type AppIconName, Icon } from "@/components/ui/icon";
 import { Text as UiText } from "@/components/ui/text";
 import { Fonts, Spacing } from "@/constants/theme";
 import { hapticSelection } from "@/lib/haptics";
@@ -140,18 +137,24 @@ export const GitWorkspacePreviewTab = memo(function GitWorkspacePreviewTab({
             layout={gitPreviewLayoutTransition}
             style={styles.diffStack}
           >
-            {readOnly ? <ThemedText type="smallBold">{workspaceChanges.currentBranch ?? "Git"} · 只读</ThemedText> : <DiffActions
-              isRunning={isRunning}
-              changes={workspaceChanges}
-              pendingAction={pendingAction}
-              onCheckoutBranch={(branch) =>
-                runDiffAction("checkout", async () => {
-                  await onCheckoutBranch(branch);
-                })
-              }
-              onCommitPush={() => setPublishConfirmation("commit-push")}
-              onCreatePullRequest={() => setPublishConfirmation("pr")}
-            />}
+            {readOnly ? (
+              <ThemedText type="smallBold">
+                {workspaceChanges.currentBranch ?? "Git"} · 只读
+              </ThemedText>
+            ) : (
+              <DiffActions
+                isRunning={isRunning}
+                changes={workspaceChanges}
+                pendingAction={pendingAction}
+                onCheckoutBranch={(branch) =>
+                  runDiffAction("checkout", async () => {
+                    await onCheckoutBranch(branch);
+                  })
+                }
+                onCommitPush={() => setPublishConfirmation("commit-push")}
+                onCreatePullRequest={() => setPublishConfirmation("pr")}
+              />
+            )}
             <DiffSummary changes={workspaceChanges} />
             {workspaceChanges.files.length > 0 ? (
               <DiffFilesPreview files={workspaceChanges.files} />

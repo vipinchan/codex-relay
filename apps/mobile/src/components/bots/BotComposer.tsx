@@ -40,7 +40,10 @@ export function BotComposer({
   onCancel: () => void;
   onSent: () => Promise<void>;
 }) {
-  const composerId = botComposerKey(getCodexRelayPairingIdentity(), member ? JSON.stringify([conversation.id,member.botId,member.threadId]) : conversation.id);
+  const composerId = botComposerKey(
+    getCodexRelayPairingIdentity(),
+    member ? JSON.stringify([conversation.id, member.botId, member.threadId]) : conversation.id,
+  );
   const composerKey = composerThreadKey(composerId);
   const draft = useSelector(() => chatStore$.composerDraftByThreadId[composerKey].get() ?? "");
   const [selectedMentions, setSelectedMentions] = useState<string[]>([]);
@@ -48,7 +51,9 @@ export function BotComposer({
   const members = conversation.botIds;
   const activeMentions = selectedMentions.filter((id) => members.includes(id));
   const defaultTargets = conversation.defaultBotId ? [conversation.defaultBotId] : [];
-  const targets = member ? [member.botId] : mentionPayload(activeMentions, members) ?? defaultTargets;
+  const targets = member
+    ? [member.botId]
+    : (mentionPayload(activeMentions, members) ?? defaultTargets);
   const botName = (id: string | null) => bots.find((bot) => bot.id === id)?.name ?? "BOT";
   const query = member ? null : mentionQuery(draft);
   const matchingBots =
@@ -155,22 +160,26 @@ export function BotComposer({
         isRunning={hasRunning}
         footer={
           <View style={styles.routingRow}>
-            {!member ? <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={botText("选择 BOT", "Choose BOTs")}
-              onPress={() => setMentionsOpen(true)}
-              style={styles.mentionButton}
-            >
-              <Text style={styles.mentionButtonText}>@</Text>
-            </Pressable> : null}
+            {!member ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={botText("选择 BOT", "Choose BOTs")}
+                onPress={() => setMentionsOpen(true)}
+                style={styles.mentionButton}
+              >
+                <Text style={styles.mentionButtonText}>@</Text>
+              </Pressable>
+            ) : null}
             <Text numberOfLines={1} style={styles.routingHint}>
-              {member ? botText("发送给：", "To: ") + botName(member.botId) : activeMentions.length
-                ? botText("发送给：", "To: ") +
-                  members
-                    .filter((id) => activeMentions.includes(id))
-                    .map(botName)
-                    .join("、")
-                : `${botText("默认回复：", "Default reply: ")}${botName(conversation.defaultBotId)}`}
+              {member
+                ? botText("发送给：", "To: ") + botName(member.botId)
+                : activeMentions.length
+                  ? botText("发送给：", "To: ") +
+                    members
+                      .filter((id) => activeMentions.includes(id))
+                      .map(botName)
+                      .join("、")
+                  : `${botText("默认回复：", "Default reply: ")}${botName(conversation.defaultBotId)}`}
             </Text>
           </View>
         }
@@ -184,49 +193,51 @@ export function BotComposer({
         skillsLoadState="idle"
         workspacePath={member?.workspacePath ?? conversation.workspacePath}
       />
-      {!member ? <AppBottomSheet
-        title={botText("选择回复 BOT", "Choose responding BOTs")}
-        subtitle={botText(
-          "可多选；未选择时由默认 BOT 回复。",
-          "Select multiple BOTs. Without a selection, the default BOT responds.",
-        )}
-        visible={mentionsOpen}
-        onClose={() => setMentionsOpen(false)}
-      >
-        <SheetActionRow
-          accessibilityLabel={botText("默认 BOT", "Default BOT")}
-          icon="agentAtom"
-          title={botText("默认 BOT", "Default BOT")}
-          subtitle={botName(conversation.defaultBotId)}
-          selected={!activeMentions.length}
-          onPress={() => setSelectedMentions([])}
-        />
-        <SheetActionRow
-          accessibilityLabel={botText("@所有 BOT", "Mention all BOTs")}
-          icon="agentAtom"
-          title={botText("@所有 BOT", "@all BOTs")}
-          selected={activeMentions.length === members.length && !!members.length}
-          onPress={() => setSelectedMentions([...members])}
-        />
-        {members.map((id) => (
-          <SheetActionRow
-            key={id}
-            accessibilityLabel={`@${botName(id)}`}
-            icon="agentAtom"
-            title={`@${botName(id)}`}
-            selected={activeMentions.includes(id)}
-            trailing={<SheetSelectedDot selected={activeMentions.includes(id)} />}
-            onPress={() => toggleMention(id)}
-          />
-        ))}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setMentionsOpen(false)}
-          style={styles.primaryAction}
+      {!member ? (
+        <AppBottomSheet
+          title={botText("选择回复 BOT", "Choose responding BOTs")}
+          subtitle={botText(
+            "可多选；未选择时由默认 BOT 回复。",
+            "Select multiple BOTs. Without a selection, the default BOT responds.",
+          )}
+          visible={mentionsOpen}
+          onClose={() => setMentionsOpen(false)}
         >
-          <Text style={styles.primaryText}>{botText("完成", "Done")}</Text>
-        </Pressable>
-      </AppBottomSheet> : null}
+          <SheetActionRow
+            accessibilityLabel={botText("默认 BOT", "Default BOT")}
+            icon="agentAtom"
+            title={botText("默认 BOT", "Default BOT")}
+            subtitle={botName(conversation.defaultBotId)}
+            selected={!activeMentions.length}
+            onPress={() => setSelectedMentions([])}
+          />
+          <SheetActionRow
+            accessibilityLabel={botText("@所有 BOT", "Mention all BOTs")}
+            icon="agentAtom"
+            title={botText("@所有 BOT", "@all BOTs")}
+            selected={activeMentions.length === members.length && !!members.length}
+            onPress={() => setSelectedMentions([...members])}
+          />
+          {members.map((id) => (
+            <SheetActionRow
+              key={id}
+              accessibilityLabel={`@${botName(id)}`}
+              icon="agentAtom"
+              title={`@${botName(id)}`}
+              selected={activeMentions.includes(id)}
+              trailing={<SheetSelectedDot selected={activeMentions.includes(id)} />}
+              onPress={() => toggleMention(id)}
+            />
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setMentionsOpen(false)}
+            style={styles.primaryAction}
+          >
+            <Text style={styles.primaryText}>{botText("完成", "Done")}</Text>
+          </Pressable>
+        </AppBottomSheet>
+      ) : null}
     </View>
   );
 }

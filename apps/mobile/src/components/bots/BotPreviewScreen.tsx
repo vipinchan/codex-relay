@@ -95,14 +95,25 @@ export function BotPreviewScreen({
     enabled: conversation?.kind === "group" && !!memberBotId && !!memberThreadId && focused,
   });
   const groupMemberBinding = groupMemberQuery.data?.find(
-    (b) => b.kind === "group" && b.conversationId === conversationId &&
-      b.botId === memberBotId && b.threadId === memberThreadId,
+    (b) =>
+      b.kind === "group" &&
+      b.conversationId === conversationId &&
+      b.botId === memberBotId &&
+      b.threadId === memberThreadId,
   );
 
-  const botId = conversation?.kind === "direct" ? conversation.botId : groupMemberBinding?.botId ?? null;
-  const workspacePath = memberSession ? groupMemberBinding?.workspacePath : conversation?.workspacePath;
+  const botId =
+    conversation?.kind === "direct" ? conversation.botId : (groupMemberBinding?.botId ?? null);
+  const workspacePath = memberSession
+    ? groupMemberBinding?.workspacePath
+    : conversation?.workspacePath;
   const stage = runQuery.data?.stages.find((item) => item.id === conversation?.workflow?.stageId);
-  const frozenRole = stage?.producerConfig?.id === botId ? stage?.producerConfig : stage?.reviewerConfig?.id === botId ? stage?.reviewerConfig : undefined;
+  const frozenRole =
+    stage?.producerConfig?.id === botId
+      ? stage?.producerConfig
+      : stage?.reviewerConfig?.id === botId
+        ? stage?.reviewerConfig
+        : undefined;
   const definitionQuery = useQuery({
     queryKey: ["bot-definition", serverUrl, botId],
     queryFn: () => getBotDefinition(botId!),
@@ -122,9 +133,7 @@ export function BotPreviewScreen({
   const nextRevision = runtime?.next?.definitionRevision;
   const latestRevision = definition?.status === "valid" ? definition.revision : undefined;
   const canReset = !workflowReadOnly && runtime?.runtimeState === "idle" && !!runtime.threadId;
-  const markdownPath = filePath
-    ? botPreviewMarkdownPath(filePath, workspacePath)
-    : undefined;
+  const markdownPath = filePath ? botPreviewMarkdownPath(filePath, workspacePath) : undefined;
 
   useFocusEffect(
     useCallback(() => {
@@ -132,7 +141,8 @@ export function BotPreviewScreen({
       void queryClient.invalidateQueries({
         queryKey: ["bot-conversation", serverUrl, conversationId],
       });
-      if (runId) void queryClient.invalidateQueries({ queryKey: ["workflow-run", serverUrl, runId] });
+      if (runId)
+        void queryClient.invalidateQueries({ queryKey: ["workflow-run", serverUrl, runId] });
       if (botId) {
         void queryClient.invalidateQueries({ queryKey: ["bot-definition", serverUrl, botId] });
         void queryClient.invalidateQueries({
@@ -291,10 +301,7 @@ export function BotPreviewScreen({
         )
       ) : tab === "files" ? (
         workspacePath ? (
-          <FileWorkspacePreviewTab
-            workspacePath={workspacePath}
-            readOnly={workflowReadOnly}
-          />
+          <FileWorkspacePreviewTab workspacePath={workspacePath} readOnly={workflowReadOnly} />
         ) : (
           <Text style={styles.hint}>{botText("正在读取工作区…", "Loading workspace…")}</Text>
         )
@@ -303,26 +310,58 @@ export function BotPreviewScreen({
           {botId || memberSession ? (
             <View style={{ gap: 8 }}>
               <Text style={styles.cardTitle}>{botText("会话归属", "Session associations")}</Text>
-              {botId ? <BotRow
-                title={botText("关联 BOT", "Associated BOT")}
-                subtitle={definition?.definition.name ?? groupMemberBinding?.botName ?? botText("查看 BOT 资料", "View BOT profile")}
-                onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId } })}
-              /> : <Text style={styles.hint}>{botText("BOT 归属待确认", "BOT association unconfirmed")}</Text>}
-              {memberSession ? <BotRow
-                title={botText("关联 Workflow 实例", "Associated Workflow instance")}
-                subtitle={conversation.name + " · Group"}
-                onPress={() => router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId } })}
-              /> : null}
+              {botId ? (
+                <BotRow
+                  title={botText("关联 BOT", "Associated BOT")}
+                  subtitle={
+                    definition?.definition.name ??
+                    groupMemberBinding?.botName ??
+                    botText("查看 BOT 资料", "View BOT profile")
+                  }
+                  onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId } })}
+                />
+              ) : (
+                <Text style={styles.hint}>
+                  {botText("BOT 归属待确认", "BOT association unconfirmed")}
+                </Text>
+              )}
+              {memberSession ? (
+                <BotRow
+                  title={botText("关联 Workflow 实例", "Associated Workflow instance")}
+                  subtitle={conversation.name + " · Group"}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/bot-chat/[conversationId]",
+                      params: { conversationId },
+                    })
+                  }
+                />
+              ) : null}
               {runId ? (
                 <BotRow
                   title={botText("关联 Workflow 实例", "Associated Workflow instance")}
-                  subtitle={runQuery.data?.name
-                    ? [runQuery.data.name, runQuery.data.stages.find((stage) => stage.id === conversation?.workflow?.stageId)?.name].filter(Boolean).join(" · ")
-                    : botText("实例归属待确认", "Instance details unavailable")}
-                  onPress={() => router.push({ pathname: "/workflow-run/[id]", params: { id: runId } })}
+                  subtitle={
+                    runQuery.data?.name
+                      ? [
+                          runQuery.data.name,
+                          runQuery.data.stages.find(
+                            (stage) => stage.id === conversation?.workflow?.stageId,
+                          )?.name,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : botText("实例归属待确认", "Instance details unavailable")
+                  }
+                  onPress={() =>
+                    router.push({ pathname: "/workflow-run/[id]", params: { id: runId } })
+                  }
                 />
               ) : null}
-              {!runId && !memberSession && workflowReadOnly ? <Text style={styles.hint}>{botText("实例归属待确认", "Instance association unconfirmed")}</Text> : null}
+              {!runId && !memberSession && workflowReadOnly ? (
+                <Text style={styles.hint}>
+                  {botText("实例归属待确认", "Instance association unconfirmed")}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           {definitionQuery.isLoading || runtimeQuery.isLoading ? (
@@ -337,11 +376,13 @@ export function BotPreviewScreen({
           ) : null}
           {definition && botId ? (
             <>
-              {!workflowReadOnly ? <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                  {definition.definition.name}
-                </Text>
-              </View> : null}
+              {!workflowReadOnly ? (
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    {definition.definition.name}
+                  </Text>
+                </View>
+              ) : null}
               {definition.status === "invalid" ? (
                 <Text style={styles.error}>
                   {botText("Mac 上的定义文件无效：", "Definition file on Mac is invalid: ")}
@@ -417,16 +458,50 @@ export function BotPreviewScreen({
                 <Text style={[styles.cardTitle, { color: theme.text }]}>
                   {botText("当前生效配置", "Effective configuration")}
                 </Text>
-                {memberSession ? <>
-                  <BotConfigurationRow label={botText("模型", "Model")} value={conversation?.preferences.model ?? definition.definition.model ?? botText("默认模型", "Default model")} />
-                  <BotConfigurationRow label={botText("推理强度", "Reasoning effort")} value={conversation?.preferences.reasoningEffort ?? (conversation?.preferences.model && conversation.preferences.model !== definition.definition.model ? undefined : definition.definition.reasoningEffort)} />
-                  <BotConfigurationRow label={botText("运行权限", "Runtime access")} value={conversation?.preferences.runtimeMode ?? definition.definition.runtimeMode} />
-                </> : null}
-                {frozenRole ? <>
-                  <BotConfigurationRow label={botText("工作流绑定模型", "Workflow-bound model")} value={frozenRole.model ?? botText("默认模型", "Default model")} />
-                  <BotConfigurationRow label={botText("工作流绑定推理强度", "Workflow-bound reasoning effort")} value={frozenRole.reasoningEffort} />
-                  <BotConfigurationRow label={botText("工作流绑定运行权限", "Workflow-bound runtime access")} value={frozenRole.runtimeMode} />
-                </> : null}
+                {memberSession ? (
+                  <>
+                    <BotConfigurationRow
+                      label={botText("模型", "Model")}
+                      value={
+                        conversation?.preferences.model ??
+                        definition.definition.model ??
+                        botText("默认模型", "Default model")
+                      }
+                    />
+                    <BotConfigurationRow
+                      label={botText("推理强度", "Reasoning effort")}
+                      value={
+                        conversation?.preferences.reasoningEffort ??
+                        (conversation?.preferences.model &&
+                        conversation.preferences.model !== definition.definition.model
+                          ? undefined
+                          : definition.definition.reasoningEffort)
+                      }
+                    />
+                    <BotConfigurationRow
+                      label={botText("运行权限", "Runtime access")}
+                      value={
+                        conversation?.preferences.runtimeMode ?? definition.definition.runtimeMode
+                      }
+                    />
+                  </>
+                ) : null}
+                {frozenRole ? (
+                  <>
+                    <BotConfigurationRow
+                      label={botText("工作流绑定模型", "Workflow-bound model")}
+                      value={frozenRole.model ?? botText("默认模型", "Default model")}
+                    />
+                    <BotConfigurationRow
+                      label={botText("工作流绑定推理强度", "Workflow-bound reasoning effort")}
+                      value={frozenRole.reasoningEffort}
+                    />
+                    <BotConfigurationRow
+                      label={botText("工作流绑定运行权限", "Workflow-bound runtime access")}
+                      value={frozenRole.runtimeMode}
+                    />
+                  </>
+                ) : null}
                 {!memberSession && runtimeQuery.error ? (
                   <Pressable onPress={() => void runtimeQuery.refetch()}>
                     <Text style={styles.error}>{botError(runtimeQuery.error)}</Text>
@@ -488,7 +563,10 @@ export function BotPreviewScreen({
                         />
                       </BotPreviewDisclosure>
                     ) : null}
-                    {!workflowReadOnly && latestRevision && activeRevision && latestRevision !== activeRevision ? (
+                    {!workflowReadOnly &&
+                    latestRevision &&
+                    activeRevision &&
+                    latestRevision !== activeRevision ? (
                       <Text style={[styles.notice, { color: theme.powerBlue }]}>
                         {botText(
                           "定义已更新，下次任务生效。",
@@ -504,7 +582,8 @@ export function BotPreviewScreen({
                         )}
                       </Text>
                     ) : null}
-                    {!workflowReadOnly && definition?.status === "valid" &&
+                    {!workflowReadOnly &&
+                    definition?.status === "valid" &&
                     nextRevision &&
                     nextRevision !== activeRevision ? (
                       <BotConfigurationRow
@@ -512,10 +591,12 @@ export function BotPreviewScreen({
                         value={nextRevision.slice(0, 12)}
                       />
                     ) : null}
-                    {!workflowReadOnly ? <BotConfigurationRow
-                      label={botText("下次任务模型", "Next task model")}
-                      value={runtime.next.requestedModel ?? botText("默认模型", "Default model")}
-                    /> : null}
+                    {!workflowReadOnly ? (
+                      <BotConfigurationRow
+                        label={botText("下次任务模型", "Next task model")}
+                        value={runtime.next.requestedModel ?? botText("默认模型", "Default model")}
+                      />
+                    ) : null}
                     {hasSessionPreferences ? (
                       <>
                         <Pressable

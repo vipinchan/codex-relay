@@ -75,12 +75,23 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 vi.mock("@/components/chat/desktop-navigation-context", () => ({
-  useDesktopNavigation: () => ui.desktop ? { activeTab: "bots", onSelectTab: vi.fn(), sidebarCollapsed: false, sidebarWidth: 264, toggleSidebar: vi.fn() } : undefined,
+  useDesktopNavigation: () =>
+    ui.desktop
+      ? {
+          activeTab: "bots",
+          onSelectTab: vi.fn(),
+          sidebarCollapsed: false,
+          sidebarWidth: 264,
+          toggleSidebar: vi.fn(),
+        }
+      : undefined,
 }));
 vi.mock("@/components/chat/DesktopNavigationRail", () => ({
   DesktopNavigationRail: () => <span>Desktop navigation</span>,
 }));
-vi.mock("@/hooks/use-computer-operations", () => ({ useComputerOperations: (operations: unknown) => operations }));
+vi.mock("@/hooks/use-computer-operations", () => ({
+  useComputerOperations: (operations: unknown) => operations,
+}));
 vi.mock("@/lib/codex-relay-api", () => ({
   getCodexRelayCacheIdentity: () => "test",
   hasCodexRelaySession: () => true,
@@ -113,8 +124,14 @@ vi.mock("./bot-ui", () => ({
   botError: String,
 }));
 
-vi.mock("./BotChatScreen", () => ({ BotChatScreen: ({ conversationId }: { conversationId: string }) => <span>Conversation: {conversationId}</span> }));
-vi.mock("./BotDetailScreen", () => ({ BotDetailScreen: ({ botId }: { botId: string }) => <span>Profile: {botId}</span> }));
+vi.mock("./BotChatScreen", () => ({
+  BotChatScreen: ({ conversationId }: { conversationId: string }) => (
+    <span>Conversation: {conversationId}</span>
+  ),
+}));
+vi.mock("./BotDetailScreen", () => ({
+  BotDetailScreen: ({ botId }: { botId: string }) => <span>Profile: {botId}</span>,
+}));
 import { BotsHome } from "./BotsHome";
 
 function renderHome() {
@@ -182,47 +199,72 @@ it("uses one BOT identity in desktop sidebar and cards, with a shared search and
     expect(renderHome()).not.toContain("Muse");
     ui.actions["Close search"]();
     expect(renderHome()).toContain("Muse");
-  } finally { ui.desktop = false; ui.state = []; }
+  } finally {
+    ui.desktop = false;
+    ui.state = [];
+  }
 });
 
-it.each([false,true])("opens the newest independent session rather than the BOT profile (desktop=%s)", async (desktop) => {
-  vi.stubGlobal("React", React);
-  ui.desktop = desktop;
-  ui.push.mockClear();
-  ui.state = [];
-  ui.sessions = [
-    {id:"old",kind:"direct",botId:"muse",updatedAt:"2026-12-01T00:00:00Z"},
-    {id:"pipeline",kind:"direct",botId:"muse",updatedAt:"2026-12-04T00:00:00Z",workflow:{runId:"r"}},
-    {id:"latest",kind:"direct",botId:"muse",updatedAt:"2026-12-02T00:00:00Z"},
-  ];
-  try {
-    renderHome();
-    await ui.actions[desktop ? "Open BOT Muse" : "Muse"]();
-    if (desktop) {
-      const markup = renderHome();
-      expect(markup).toContain("Conversation: latest");
-      expect(markup).toContain("Desktop navigation");
-      expect(ui.push).not.toHaveBeenCalled();
-    } else expect(ui.push).toHaveBeenLastCalledWith({pathname:"/bot-chat/[conversationId]",params:{conversationId:"latest"}});
-  } finally { ui.desktop = false; ui.state = []; ui.sessions = []; }
-});
+it.each([false, true])(
+  "opens the newest independent session rather than the BOT profile (desktop=%s)",
+  async (desktop) => {
+    vi.stubGlobal("React", React);
+    ui.desktop = desktop;
+    ui.push.mockClear();
+    ui.state = [];
+    ui.sessions = [
+      { id: "old", kind: "direct", botId: "muse", updatedAt: "2026-12-01T00:00:00Z" },
+      {
+        id: "pipeline",
+        kind: "direct",
+        botId: "muse",
+        updatedAt: "2026-12-04T00:00:00Z",
+        workflow: { runId: "r" },
+      },
+      { id: "latest", kind: "direct", botId: "muse", updatedAt: "2026-12-02T00:00:00Z" },
+    ];
+    try {
+      renderHome();
+      await ui.actions[desktop ? "Open BOT Muse" : "Muse"]();
+      if (desktop) {
+        const markup = renderHome();
+        expect(markup).toContain("Conversation: latest");
+        expect(markup).toContain("Desktop navigation");
+        expect(ui.push).not.toHaveBeenCalled();
+      } else
+        expect(ui.push).toHaveBeenLastCalledWith({
+          pathname: "/bot-chat/[conversationId]",
+          params: { conversationId: "latest" },
+        });
+    } finally {
+      ui.desktop = false;
+      ui.state = [];
+      ui.sessions = [];
+    }
+  },
+);
 
 it("keeps desktop BOT navigation visible while rendering a conversation in its right pane", () => {
-  ui.desktop = true; ui.cursor = 0;
-  const html = renderToStaticMarkup(<BotsHome detailContent={<span>Selected conversation</span>} />);
+  ui.desktop = true;
+  ui.cursor = 0;
+  const html = renderToStaticMarkup(
+    <BotsHome detailContent={<span>Selected conversation</span>} />,
+  );
   expect(html).toContain("Desktop navigation");
   expect(html).toContain("Muse");
   expect(html).toContain("Selected conversation");
   expect(html).not.toContain("Reusable roles and session capabilities");
 });
 
- it("switches between desktop BOTs inside the existing workspace without pushing or replacing a page", async () => {
+it("switches between desktop BOTs inside the existing workspace without pushing or replacing a page", async () => {
   vi.stubGlobal("React", React);
-  ui.state = []; ui.desktop = true; ui.push.mockClear();
-  ui.extraBots = [{id:"another",name:"Another",instructions:"review"}];
+  ui.state = [];
+  ui.desktop = true;
+  ui.push.mockClear();
+  ui.extraBots = [{ id: "another", name: "Another", instructions: "review" }];
   ui.sessions = [
-    {id:"muse-chat",kind:"direct",botId:"muse",updatedAt:"2026-12-02T00:00:00Z"},
-    {id:"another-chat",kind:"direct",botId:"another",updatedAt:"2026-12-01T00:00:00Z"}
+    { id: "muse-chat", kind: "direct", botId: "muse", updatedAt: "2026-12-02T00:00:00Z" },
+    { id: "another-chat", kind: "direct", botId: "another", updatedAt: "2026-12-01T00:00:00Z" },
   ];
   try {
     renderHome();
@@ -234,5 +276,10 @@ it("keeps desktop BOT navigation visible while rendering a conversation in its r
     expect(markup).not.toContain("Conversation: muse-chat");
     expect(markup).toContain("Desktop navigation");
     expect(ui.push).not.toHaveBeenCalled();
-  } finally { ui.desktop = false; ui.state = []; ui.extraBots = []; ui.sessions = []; }
+  } finally {
+    ui.desktop = false;
+    ui.state = [];
+    ui.extraBots = [];
+    ui.sessions = [];
+  }
 });

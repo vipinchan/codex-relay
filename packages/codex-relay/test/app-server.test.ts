@@ -35,27 +35,57 @@ describe("CodexAppServerClient shared socket mode", () => {
   it("lists only installed local Codex plugins through the existing app server", async () => {
     const codexHome = await mkdtemp(join(socketTempRoot, "relay-local-plugins-"));
     const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");
-    const plugin = { id: "demo@local", name: "demo", installed: true, enabled: true,
-      localVersion: "1.2.0", interface: { displayName: "Demo", shortDescription: "Local plugin" } };
-    const server = await startSharedSocketServer(socketPath, (request) => request.method === "plugin/list" ? {
-      marketplaces: [{name:"local", plugins:[plugin,{id:"not-installed@local",name:"not-installed",installed:false},plugin]}],
-      marketplaceLoadErrors: [],
-    } : {});
+    const plugin = {
+      id: "demo@local",
+      name: "demo",
+      installed: true,
+      enabled: true,
+      localVersion: "1.2.0",
+      interface: { displayName: "Demo", shortDescription: "Local plugin" },
+    };
+    const server = await startSharedSocketServer(socketPath, (request) =>
+      request.method === "plugin/list"
+        ? {
+            marketplaces: [
+              {
+                name: "local",
+                plugins: [
+                  plugin,
+                  { id: "not-installed@local", name: "not-installed", installed: false },
+                  plugin,
+                ],
+              },
+            ],
+            marketplaceLoadErrors: [],
+          }
+        : {},
+    );
     vi.stubEnv("CODEX_HOME", codexHome);
     vi.stubEnv("CODEX_RELAY_APP_SERVER_MODE", "socket");
-    const client = new CodexAppServerClient({ startSharedServer: async () => { throw new Error("Expected an existing shared server."); } });
+    const client = new CodexAppServerClient({
+      startSharedServer: async () => {
+        throw new Error("Expected an existing shared server.");
+      },
+    });
     try {
       await expect(client.listLocalInstalledPlugins()).resolves.toEqual([
-        {id:"demo@local",name:"Demo",description:"Local plugin",version:"1.2.0"},
+        { id: "demo@local", name: "Demo", description: "Local plugin", version: "1.2.0" },
       ]);
-      expect(server.requests.filter(request=>request.method==="plugin/list")).toEqual([
-        expect.objectContaining({method:"plugin/list",params:{marketplaceKinds:["local"],forceRefetch:false}}),
+      expect(server.requests.filter((request) => request.method === "plugin/list")).toEqual([
+        expect.objectContaining({
+          method: "plugin/list",
+          params: { marketplaceKinds: ["local"], forceRefetch: false },
+        }),
       ]);
-      expect(server.requests.some(request=>request.method==="turn/start" || request.method==="thread/start")).toBe(false);
+      expect(
+        server.requests.some(
+          (request) => request.method === "turn/start" || request.method === "thread/start",
+        ),
+      ).toBe(false);
     } finally {
       client.close();
       await server.close();
-      await rm(codexHome,{recursive:true,force:true});
+      await rm(codexHome, { recursive: true, force: true });
     }
   });
 
@@ -416,12 +446,18 @@ describe("CodexAppServerClient shared socket mode", () => {
     const codexHome = await mkdtemp(join(socketTempRoot, "codex-relay-thread-origin-"));
     const socketPath = join(codexHome, "app-server-control", "app-server-control.sock");
     const server = await startSharedSocketServer(socketPath, (request) => {
-      if (request.method === "thread/list") return { data: [
-        { id: "managed", threadSource: null }, { id: "native-user", threadSource: "user" },
-      ], nextCursor: "page-2" };
-      if (request.method === "thread/read") return {
-        thread: { id: "managed", threadSource: "codex-relay-bot" },
-      };
+      if (request.method === "thread/list")
+        return {
+          data: [
+            { id: "managed", threadSource: null },
+            { id: "native-user", threadSource: "user" },
+          ],
+          nextCursor: "page-2",
+        };
+      if (request.method === "thread/read")
+        return {
+          thread: { id: "managed", threadSource: "codex-relay-bot" },
+        };
       return {};
     });
     vi.stubEnv("CODEX_HOME", codexHome);
@@ -429,12 +465,16 @@ describe("CodexAppServerClient shared socket mode", () => {
     const client = new CodexAppServerClient();
     try {
       const page = await client.listThreadsPage({ limit: 20, includeThreadSource: true });
-      expect(page).toEqual({ data: [
-        { id: "managed", threadSource: "codex-relay-bot" }, { id: "native-user", threadSource: "user" },
-      ], nextCursor: "page-2" });
-      expect(server.requests.filter((request) => request.method === "thread/read").map(r => r.params)).toEqual([
-        { threadId: "managed", includeTurns: false },
-      ]);
+      expect(page).toEqual({
+        data: [
+          { id: "managed", threadSource: "codex-relay-bot" },
+          { id: "native-user", threadSource: "user" },
+        ],
+        nextCursor: "page-2",
+      });
+      expect(
+        server.requests.filter((request) => request.method === "thread/read").map((r) => r.params),
+      ).toEqual([{ threadId: "managed", includeTurns: false }]);
     } finally {
       client.close();
       await server.close();

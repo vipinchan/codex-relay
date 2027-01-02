@@ -12,16 +12,29 @@ import { hapticSelection } from "@/lib/haptics";
 import { setThemeMode } from "@/lib/theme-preference";
 
 const modes: { value: ThemeMode; label: string; description: string }[] = [
-  { value: "system", label: appText("跟随系统", "System"), description: appText("跟随设备的外观设置", "Follow your device appearance") },
-  { value: "light", label: appText("浅色", "Light"), description: appText("始终使用浅色外观", "Always use light appearance") },
-  { value: "dark", label: appText("深色", "Dark"), description: appText("始终使用深色外观", "Always use dark appearance") },
+  {
+    value: "system",
+    label: appText("跟随系统", "System"),
+    description: appText("跟随设备的外观设置", "Follow your device appearance"),
+  },
+  {
+    value: "light",
+    label: appText("浅色", "Light"),
+    description: appText("始终使用浅色外观", "Always use light appearance"),
+  },
+  {
+    value: "dark",
+    label: appText("深色", "Dark"),
+    description: appText("始终使用深色外观", "Always use dark appearance"),
+  },
 ];
 
 export function AppearanceSettings() {
   const theme = useTheme();
   const mode = useThemeMode();
   const [visible, setVisible] = useState(false);
-  const currentLabel = modes.find((option) => option.value === mode)?.label ?? appText("跟随系统", "System");
+  const currentLabel =
+    modes.find((option) => option.value === mode)?.label ?? appText("跟随系统", "System");
 
   return (
     <View style={styles.section}>
@@ -46,7 +59,11 @@ export function AppearanceSettings() {
         </ThemedText>
         <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
       </Pressable>
-      <AppBottomSheet title={appText("主题", "Theme")} visible={visible} onClose={() => setVisible(false)}>
+      <AppBottomSheet
+        title={appText("主题", "Theme")}
+        visible={visible}
+        onClose={() => setVisible(false)}
+      >
         {modes.map((option) => (
           <SheetActionRow
             key={option.value}

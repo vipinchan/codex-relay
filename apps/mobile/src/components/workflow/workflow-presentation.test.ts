@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { artifactViewKind, formatWorkflowEvent, formatArtifactSize, workflowStageNextAction, workflowStageProgressColor } from "./workflow-presentation";
+import {
+  artifactViewKind,
+  formatWorkflowEvent,
+  formatArtifactSize,
+  workflowStageNextAction,
+  workflowStageProgressColor,
+} from "./workflow-presentation";
 describe("workflow presentation", () => {
   const base = {
     id: 1,
@@ -59,7 +65,15 @@ describe("workflow presentation", () => {
     for (const state of ["failed", "blocked", "rejected"]) {
       expect(workflowStageProgressColor(state, theme)).toBe("red");
     }
-    for (const state of ["pending", "running", "waiting_review", "waiting_collaboration", "waiting_manual", "waiting_script", "cancelled"]) {
+    for (const state of [
+      "pending",
+      "running",
+      "waiting_review",
+      "waiting_collaboration",
+      "waiting_manual",
+      "waiting_script",
+      "cancelled",
+    ]) {
       expect(workflowStageProgressColor(state, theme)).toBe("gray");
     }
   });

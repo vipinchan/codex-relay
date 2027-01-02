@@ -228,9 +228,10 @@ export function AppBottomSheet({
 
 // Web TextInputState lacks the native currentlyFocusedInput() used by the sheet keyboard handler.
 // The browser does not need the native keyboard-tracking wrapper.
-export const AppBottomSheetTextInput = Platform.OS === "web"
-  ? (TextInput as unknown as typeof BottomSheetTextInput)
-  : BottomSheetTextInput;
+export const AppBottomSheetTextInput =
+  Platform.OS === "web"
+    ? (TextInput as unknown as typeof BottomSheetTextInput)
+    : BottomSheetTextInput;
 
 async function dismissKeyboardBeforePresent() {
   let timeout: ReturnType<typeof setTimeout> | undefined;

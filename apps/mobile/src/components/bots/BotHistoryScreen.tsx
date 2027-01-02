@@ -21,12 +21,11 @@ import { independentBotSessions } from "./bot-home";
 import { BotPage, BotPrimaryButton, BotRow, botError, botText } from "./bot-ui";
 
 export function BotHistoryScreen({ botId }: { botId: string }) {
-  const { listBots, listBotConversations, searchBotHistory } =
-    useComputerOperations({
-      listBots: rawListBots,
-      listBotConversations: rawListBotConversations,
-      searchBotHistory: rawSearchBotHistory,
-    });
+  const { listBots, listBotConversations, searchBotHistory } = useComputerOperations({
+    listBots: rawListBots,
+    listBotConversations: rawListBotConversations,
+    searchBotHistory: rawSearchBotHistory,
+  });
 
   const theme = useTheme();
   const serverUrl = getCodexRelayCacheIdentity();
@@ -50,7 +49,9 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
     enabled: !!query,
   });
   const bot = botsQuery.data?.find((item) => item.id === botId);
-  const hits = (historyQuery.data?.pages.flatMap((page) => page.hits) ?? []).filter((hit) => directIds.has(hit.conversation.id));
+  const hits = (historyQuery.data?.pages.flatMap((page) => page.hits) ?? []).filter((hit) =>
+    directIds.has(hit.conversation.id),
+  );
 
   return (
     <BotPage title={`${bot?.name ?? "BOT"} · ${botText("历史", "History")}`}>
@@ -60,10 +61,7 @@ export function BotHistoryScreen({ botId }: { botId: string }) {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.intro, { color: theme.textSecondary }]}>
-          {botText(
-            "搜索此 BOT 的独立会话记录",
-            "Search this BOT's independent sessions",
-          )}
+          {botText("搜索此 BOT 的独立会话记录", "Search this BOT's independent sessions")}
         </Text>
         <View style={[styles.search, { backgroundColor: theme.backgroundElement }]}>
           <Icon name="search" size={18} tintColor={theme.textSecondary} />

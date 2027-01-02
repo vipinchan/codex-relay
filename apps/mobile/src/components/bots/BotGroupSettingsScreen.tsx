@@ -267,13 +267,27 @@ export function BotGroupSettingsScreen({
                 <BotRow
                   title={botText("关联 BOT", "Associated BOT")}
                   subtitle={memberBinding.botName}
-                  onPress={() => router.push({ pathname: "/bot/[botId]", params: { botId: memberBinding.botId } })}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/bot/[botId]",
+                      params: { botId: memberBinding.botId },
+                    })
+                  }
                 />
-              ) : <Text style={styles.hint}>{botText("BOT 归属待确认", "BOT association unconfirmed")}</Text>}
+              ) : (
+                <Text style={styles.hint}>
+                  {botText("BOT 归属待确认", "BOT association unconfirmed")}
+                </Text>
+              )}
               <BotRow
                 title={botText("关联 Workflow 实例", "Associated Workflow instance")}
                 subtitle={conversation.name + " · Group"}
-                onPress={() => router.push({ pathname: "/bot-chat/[conversationId]", params: { conversationId: conversation.id } })}
+                onPress={() =>
+                  router.push({
+                    pathname: "/bot-chat/[conversationId]",
+                    params: { conversationId: conversation.id },
+                  })
+                }
               />
             </>
           ) : null}

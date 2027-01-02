@@ -5,5 +5,9 @@ import { BotEditorScreen } from "@/components/bots/BotEditorScreen";
 
 export default function EditBotRoute() {
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  return <DesktopDetailFrame owner="bots"><BotEditorScreen botId={botId} /></DesktopDetailFrame>;
+  return (
+    <DesktopDetailFrame owner="bots">
+      <BotEditorScreen botId={botId} />
+    </DesktopDetailFrame>
+  );
 }

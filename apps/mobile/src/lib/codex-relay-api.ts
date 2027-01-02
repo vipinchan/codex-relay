@@ -866,8 +866,13 @@ export async function listWorkflowRuns() {
     .runs;
 }
 export async function getWorkflowStorageSummary(id: string) {
-  return (await request(workflowPath + "/runs/" + encodeURIComponent(id) + "/storage", undefined,
-    WorkflowStorageSummaryResponseSchema.parse)).storage;
+  return (
+    await request(
+      workflowPath + "/runs/" + encodeURIComponent(id) + "/storage",
+      undefined,
+      WorkflowStorageSummaryResponseSchema.parse,
+    )
+  ).storage;
 }
 export async function getWorkflowRun(id: string) {
   return (
@@ -890,11 +895,19 @@ export async function sendWorkflowSupplement(
 }
 export async function uploadWorkflowCollaborationMaterial(
   attemptId: string,
-  input: { conversationId: string; expectedTurnId: string; requestId: string; upload: WorkflowManualUpload },
+  input: {
+    conversationId: string;
+    expectedTurnId: string;
+    requestId: string;
+    upload: WorkflowManualUpload;
+  },
 ) {
   return request(
     workflowPath + "/attempts/" + encodeURIComponent(attemptId) + "/collaboration-material",
-    { method: "POST", body: encryptRequestPayload(WorkflowCollaborationMaterialSchema.parse(input)) },
+    {
+      method: "POST",
+      body: encryptRequestPayload(WorkflowCollaborationMaterialSchema.parse(input)),
+    },
     (data) => data as { ok: boolean },
   );
 }
@@ -1244,8 +1257,14 @@ export async function deleteBotConversation(conversationId: string): Promise<voi
   await request(apiPaths.botConversation(conversationId), { method: "DELETE" }, () => undefined);
 }
 
-export async function stopBotConversation(conversationId: string, member?: { botId: string; threadId: string }): Promise<void> {
-  const query = member ? "?" + new URLSearchParams({memberBotId:member.botId, memberThreadId:member.threadId}).toString() : "";
+export async function stopBotConversation(
+  conversationId: string,
+  member?: { botId: string; threadId: string },
+): Promise<void> {
+  const query = member
+    ? "?" +
+      new URLSearchParams({ memberBotId: member.botId, memberThreadId: member.threadId }).toString()
+    : "";
   await request(apiPaths.botStop(conversationId) + query, { method: "POST" }, () => undefined);
 }
 
@@ -1489,8 +1508,8 @@ export async function getWorkspaceChanges(
 ): Promise<WorkspaceChangesResponse> {
   const workspacePath = input?.workspacePath?.trim();
   const params = new URLSearchParams();
-  if (workspacePath) params.set("workspacePath",workspacePath);
-  if (input?.rootOnly) params.set("rootOnly","1");
+  if (workspacePath) params.set("workspacePath", workspacePath);
+  if (input?.rootOnly) params.set("rootOnly", "1");
   const query = params.size ? "?" + params.toString() : "";
   return request(
     `${apiPaths.workspaceChanges}${query}`,

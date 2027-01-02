@@ -1,11 +1,31 @@
-vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({ DesktopWorkspaceShell: ({ children, sidebar }: { children: React.ReactNode; sidebar?: (collapsed: boolean) => React.ReactNode }) => <>{sidebar?.(false)}{children}</> }));
+vi.mock("@/components/chat/DesktopWorkspaceShell", () => ({
+  DesktopWorkspaceShell: ({
+    children,
+    sidebar,
+  }: {
+    children: React.ReactNode;
+    sidebar?: (collapsed: boolean) => React.ReactNode;
+  }) => (
+    <>
+      {sidebar?.(false)}
+      {children}
+    </>
+  ),
+}));
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const locale = vi.hoisted(() => ({ chinese: false, desktop: false, pushSupported: true }));
-vi.mock("@/components/chat/desktop-navigation-context", () => ({ useDesktopNavigation: () => locale.desktop ? {} : undefined }));
-vi.mock("@/lib/app-locale", () => ({ get isChineseAppLocale() { return locale.chinese; }, appLocale: "en-US" }));
+vi.mock("@/components/chat/desktop-navigation-context", () => ({
+  useDesktopNavigation: () => (locale.desktop ? {} : undefined),
+}));
+vi.mock("@/lib/app-locale", () => ({
+  get isChineseAppLocale() {
+    return locale.chinese;
+  },
+  appLocale: "en-US",
+}));
 vi.mock("@hot-updater/react-native", () => ({
   HotUpdater: {
     getAppVersion: () => "1.5.0",
@@ -29,9 +49,13 @@ vi.mock("react-native", () => ({
     <button aria-label={accessibilityLabel}>{children}</button>
   ),
   ScrollView: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  Switch: ({ accessibilityLabel, disabled }: { accessibilityLabel: string; disabled?: boolean }) => (
-    <input aria-label={accessibilityLabel} type="checkbox" disabled={disabled} />
-  ),
+  Switch: ({
+    accessibilityLabel,
+    disabled,
+  }: {
+    accessibilityLabel: string;
+    disabled?: boolean;
+  }) => <input aria-label={accessibilityLabel} type="checkbox" disabled={disabled} />,
   View: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock("react-native-safe-area-context", () => ({
@@ -144,7 +168,12 @@ describe("full settings screen", () => {
     try {
       const markup = renderToStaticMarkup(<SettingsScreen embedded />);
       expect(markup).toContain('aria-label="Notifications"');
-      for (const label of ["Turn complete", "Remaining usage", "Action required", "Workflow updates"]) {
+      for (const label of [
+        "Turn complete",
+        "Remaining usage",
+        "Action required",
+        "Workflow updates",
+      ]) {
         expect(markup).toContain(label);
       }
       expect(markup).toContain("Push notifications are not available on this platform");
@@ -168,12 +197,19 @@ describe("full settings screen", () => {
     locale.chinese = true;
     try {
       const markup = renderToStaticMarkup(<SettingsScreen embedded />);
-      for (const content of ["设置", "账户", "使用额度", "通知", "工作流进展", "退出配对", "版本 1.5.0"]) {
+      for (const content of [
+        "设置",
+        "账户",
+        "使用额度",
+        "通知",
+        "工作流进展",
+        "退出配对",
+        "版本 1.5.0",
+      ]) {
         expect(markup).toContain(content);
       }
     } finally {
       locale.chinese = false;
     }
   });
-
 });

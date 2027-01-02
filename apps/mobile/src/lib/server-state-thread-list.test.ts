@@ -91,14 +91,17 @@ describe("conversation list pagination cache", () => {
   it("replaces persisted pages when the server session-list classification revision changes", async () => {
     const client = new QueryClient();
     client.setQueryData(serverStateKeys.threads(), {
-      ...page(["old-test", "old-normal"], "old-cursor"), olderPagesLoaded: true,
+      ...page(["old-test", "old-normal"], "old-cursor"),
+      olderPagesLoaded: true,
     });
     listThreadsMock.mockResolvedValueOnce({
-      ...page(["normal"], "fresh-cursor"), listRevision: "native-free-session-v1",
+      ...page(["normal"], "fresh-cursor"),
+      listRevision: "native-free-session-v1",
     });
     await fetchThreadsState(client);
     expect(client.getQueryData<ListThreadsResponse>(serverStateKeys.threads())).toMatchObject({
-      threads: [thread("normal")], nextCursor: "fresh-cursor",
+      threads: [thread("normal")],
+      nextCursor: "fresh-cursor",
     });
   });
 

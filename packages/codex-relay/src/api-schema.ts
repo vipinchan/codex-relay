@@ -2525,9 +2525,14 @@ export const WorkflowStorageSummarySchema = z.object({
   managed: WorkflowStorageCountSchema,
   outputVersions: z.number().int().nonnegative(),
   historicalVersions: z.number().int().nonnegative(),
-  stageVersions: z.array(z.object({
-    stageId: z.string(), total: z.number().int().nonnegative(), historical: z.number().int().nonnegative(), historicalAttemptIds: z.array(z.string()),
-  })),
+  stageVersions: z.array(
+    z.object({
+      stageId: z.string(),
+      total: z.number().int().nonnegative(),
+      historical: z.number().int().nonnegative(),
+      historicalAttemptIds: z.array(z.string()),
+    }),
+  ),
   availableBytes: z.number().int().nonnegative().nullable(),
   captureMaxBytes: z.literal(WORKFLOW_ARTIFACT_SET_MAX_BYTES),
   captureMaxFiles: z.literal(WORKFLOW_ARTIFACT_SET_MAX_FILES),
@@ -2535,14 +2540,12 @@ export const WorkflowStorageSummarySchema = z.object({
   manualUploadFileMaxBytes: z.number().int().positive(),
 });
 export type WorkflowStorageSummary = z.infer<typeof WorkflowStorageSummarySchema>;
-export const WorkflowStorageSummaryResponseSchema = z.object({ storage: WorkflowStorageSummarySchema });
+export const WorkflowStorageSummaryResponseSchema = z.object({
+  storage: WorkflowStorageSummarySchema,
+});
 export const WorkflowArtifactSchema = z.object({
   path: ArtifactRelativePathSchema,
-  size: z
-    .number()
-    .int()
-    .nonnegative()
-    .max(WORKFLOW_ARTIFACT_SET_MAX_BYTES),
+  size: z.number().int().nonnegative().max(WORKFLOW_ARTIFACT_SET_MAX_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   snapshotPath: z.string().min(1),
 });
@@ -2729,10 +2732,12 @@ export const WorkflowSupplementSchema = z
     text: z.string().trim().min(1).max(10000),
   })
   .strict();
-export const WorkflowCollaborationSubmitSchema = z.object({
-  conversationId: z.string().uuid(),
-  expectedTurnId: z.string().min(1).max(200),
-}).strict();
+export const WorkflowCollaborationSubmitSchema = z
+  .object({
+    conversationId: z.string().uuid(),
+    expectedTurnId: z.string().min(1).max(200),
+  })
+  .strict();
 export const WorkflowSupplementResponseSchema = z.object({
   status: z.enum(["accepted", "pending", "unknown"]),
 });
@@ -3269,12 +3274,14 @@ export const WorkflowManualUploadSchema = z
   })
   .strict();
 export type WorkflowManualUpload = z.infer<typeof WorkflowManualUploadSchema>;
-export const WorkflowCollaborationMaterialSchema = z.object({
-  conversationId: z.string().uuid(),
-  expectedTurnId: z.string().min(1).max(200),
-  requestId: z.string().trim().min(1).max(120),
-  upload: WorkflowManualUploadSchema,
-}).strict();
+export const WorkflowCollaborationMaterialSchema = z
+  .object({
+    conversationId: z.string().uuid(),
+    expectedTurnId: z.string().min(1).max(200),
+    requestId: z.string().trim().min(1).max(120),
+    upload: WorkflowManualUploadSchema,
+  })
+  .strict();
 
 export const WorkflowManualSubmitSchema = z
   .object({

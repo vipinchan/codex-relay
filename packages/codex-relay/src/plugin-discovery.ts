@@ -77,8 +77,12 @@ export async function listInstalledCodexPlugins(): Promise<InstalledCodexPlugin[
 
 /** Project the official local plugin/list response without requesting remote catalogs. */
 export function mapLocalInstalledPlugins(response: unknown): InstalledCodexPlugin[] {
-  if (!response || typeof response !== "object" || !("marketplaces" in response) ||
-      !Array.isArray(response.marketplaces)) {
+  if (
+    !response ||
+    typeof response !== "object" ||
+    !("marketplaces" in response) ||
+    !Array.isArray(response.marketplaces)
+  ) {
     throw new Error("The installed plugin catalog has an unsupported format.");
   }
   const installed = new Map<string, InstalledCodexPlugin>();
@@ -89,14 +93,24 @@ export function mapLocalInstalledPlugins(response: unknown): InstalledCodexPlugi
       const id = nonEmptyString(value.id);
       const name = nonEmptyString(value.interface?.displayName) ?? nonEmptyString(value.name);
       if (!id || !name || installed.has(id)) continue;
-      const description = nonEmptyString(value.interface?.shortDescription) ??
+      const description =
+        nonEmptyString(value.interface?.shortDescription) ??
         nonEmptyString(value.interface?.longDescription);
       const version = nonEmptyString(value.localVersion) ?? nonEmptyString(value.version);
-      installed.set(id, { id, name, ...(description ? { description } : {}), ...(version ? { version } : {}) });
+      installed.set(id, {
+        id,
+        name,
+        ...(description ? { description } : {}),
+        ...(version ? { version } : {}),
+      });
     }
   }
-  if (!installed.size && "marketplaceLoadErrors" in response &&
-      Array.isArray(response.marketplaceLoadErrors) && response.marketplaceLoadErrors.length) {
+  if (
+    !installed.size &&
+    "marketplaceLoadErrors" in response &&
+    Array.isArray(response.marketplaceLoadErrors) &&
+    response.marketplaceLoadErrors.length
+  ) {
     throw new Error("The installed plugin catalog is unavailable.");
   }
   return [...installed.values()];

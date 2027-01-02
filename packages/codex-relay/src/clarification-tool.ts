@@ -61,7 +61,8 @@ export function clarificationResponse(
   values?: string[][],
   kinds?: InputAnswerKind[],
 ) {
-  if (kinds && (!values || kinds.length !== questions.length)) throw new Error("Invalid answer kind count.");
+  if (kinds && (!values || kinds.length !== questions.length))
+    throw new Error("Invalid answer kind count.");
   const result =
     values === undefined
       ? { cancelled: true }
@@ -81,15 +82,23 @@ export function clarificationResponse(
                 throw new Error("Invalid answer for the clarification request.");
               }
               const kind = kinds?.[index];
-              if ((kind === "choice" && (question.mode === "text" || answers.some(value => !question.options?.some(option => option.label === value)))) ||
-                  (kind === "text" && question.mode !== "text") ||
-                  (kind === "clarification" && (question.mode === "text" || answers.length !== 1))) {
+              if (
+                (kind === "choice" &&
+                  (question.mode === "text" ||
+                    answers.some(
+                      (value) => !question.options?.some((option) => option.label === value),
+                    ))) ||
+                (kind === "text" && question.mode !== "text") ||
+                (kind === "clarification" && (question.mode === "text" || answers.length !== 1))
+              ) {
                 throw new Error("Invalid answer kind for the clarification request.");
               }
               return [question.id, answers];
             }),
           ),
-          ...(kinds ? { answerKinds: Object.fromEntries(questions.map((q,i) => [q.id,kinds[i]])) } : {}),
+          ...(kinds
+            ? { answerKinds: Object.fromEntries(questions.map((q, i) => [q.id, kinds[i]])) }
+            : {}),
         };
   if (values && values.length !== questions.length) throw new Error("Invalid answer count.");
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(result) }] };

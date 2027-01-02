@@ -185,7 +185,9 @@ function TabLayout() {
   const pathname = usePathname();
   const activeComputer = getActiveComputer();
   const previousPairing = useRef(activeComputer?.credentialId);
-  const pendingWorkflowRoute = useRef<{ credentialId: string; destination: Href } | undefined>(undefined);
+  const pendingWorkflowRoute = useRef<{ credentialId: string; destination: Href } | undefined>(
+    undefined,
+  );
   useEffect(() => {
     applyPlatformAppearance(Appearance, themeMode);
     Uniwind.setTheme(themeMode);
@@ -243,7 +245,10 @@ function TabLayout() {
         const current = getActiveComputer();
         const computers = getComputers();
         const id = workflowNotificationComputer(
-          data?.relayFingerprint, computers, current?.id, canRouteLegacyNotification(),
+          data?.relayFingerprint,
+          computers,
+          current?.id,
+          canRouteLegacyNotification(),
         );
         const target = computers.find((computer) => computer.id === id);
         if (!target || !getComputerToken(target)) {
@@ -253,7 +258,7 @@ function TabLayout() {
         }
         const destination: Href =
           data?.workflowState === "waiting_review"
-            ? `/workflow-review?runId=${encodeURIComponent(workflowRunId)}` as Href
+            ? (`/workflow-review?runId=${encodeURIComponent(workflowRunId)}` as Href)
             : { pathname: "/workflow-run/[id]", params: { id: workflowRunId } };
         if (target.id === current?.id) {
           router.replace(destination);
@@ -312,114 +317,126 @@ function TabLayout() {
             <BottomSheetModalProvider>
               <AnimatedSplashOverlay />
               <DesktopNavigationHost key={connectionGeneration}>
-              <Stack
-                key={connectionGeneration}
-                screenOptions={{
-                  contentStyle: {
-                    backgroundColor: theme.background,
-                  },
-                  headerShown: false,
-                }}
-              >
-                <Stack.Screen name="(drawer)" />
-                <Stack.Screen
-                  name="chat"
-                  options={{
-                    animation: "slide_from_right",
-                    gestureEnabled: true,
-                  }}
-                />
-                <Stack.Screen
-                  name="preview"
-                  options={{
-                    animation: "slide_from_right",
-                    gestureEnabled: true,
-                  }}
-                />
-                <Stack.Screen
-                  name="bot-chat/[conversationId]"
-                  options={{
-                    animation: "slide_from_right",
-                    gestureEnabled: true,
-                  }}
-                />
-                <Stack.Screen
-                  name="bot-preview/[conversationId]"
-                  options={{ animation: "slide_from_right", gestureEnabled: true }}
-                />
-                <Stack.Screen name="bot/[botId]" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen name="bot/new" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen
-                  name="bot/[botId]/new-chat"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen name="bot/[botId]/edit" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen
-                  name="bot/[botId]/definition"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen
-                  name="bot/[botId]/memory"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen
-                  name="bot/[botId]/history"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen
-                  name="workflow-template/new"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen
-                  name="workflow-template/[id]"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen
-                  name="workflow-group/new"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen name="workflow-run/new" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen
-                  name="workflow-run/[id]"
-                  options={{ animation: "slide_from_right" }}
-                />
-                <Stack.Screen name="workflow-review" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen name="workflow-artifact" options={{ animation: "slide_from_right" }} />
-                <Stack.Screen name="pair" />
-                <Stack.Screen
-                  name="image-viewer"
-                  options={{
+                <Stack
+                  key={connectionGeneration}
+                  screenOptions={{
                     contentStyle: {
-                      backgroundColor: theme.imageBackground,
+                      backgroundColor: theme.background,
                     },
-                    gestureEnabled: true,
-                    presentation: "modal",
+                    headerShown: false,
                   }}
-                />
-                <Stack.Screen
-                  name="settings-home"
-                  options={{
-                    animation: "slide_from_right",
-                    gestureEnabled: true,
-                    title: "Settings",
-                  }}
-                />
-                <Stack.Screen
-                  name="settings"
-                  options={{
-                    animation: "slide_from_right",
-                    gestureEnabled: true,
-                    title: "Settings",
-                  }}
-                />
-                <Stack.Screen
-                  name="workspace-file-editor"
-                  options={{
-                    animation: "slide_from_right",
-                    title: "File Editor",
-                  }}
-                />
-              </Stack>
+                >
+                  <Stack.Screen name="(drawer)" />
+                  <Stack.Screen
+                    name="chat"
+                    options={{
+                      animation: "slide_from_right",
+                      gestureEnabled: true,
+                    }}
+                  />
+                  <Stack.Screen
+                    name="preview"
+                    options={{
+                      animation: "slide_from_right",
+                      gestureEnabled: true,
+                    }}
+                  />
+                  <Stack.Screen
+                    name="bot-chat/[conversationId]"
+                    options={{
+                      animation: "slide_from_right",
+                      gestureEnabled: true,
+                    }}
+                  />
+                  <Stack.Screen
+                    name="bot-preview/[conversationId]"
+                    options={{ animation: "slide_from_right", gestureEnabled: true }}
+                  />
+                  <Stack.Screen name="bot/[botId]" options={{ animation: "slide_from_right" }} />
+                  <Stack.Screen name="bot/new" options={{ animation: "slide_from_right" }} />
+                  <Stack.Screen
+                    name="bot/[botId]/new-chat"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="bot/[botId]/edit"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="bot/[botId]/definition"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="bot/[botId]/memory"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="bot/[botId]/history"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-template/new"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-template/[id]"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-group/new"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-run/new"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-run/[id]"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-review"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen
+                    name="workflow-artifact"
+                    options={{ animation: "slide_from_right" }}
+                  />
+                  <Stack.Screen name="pair" />
+                  <Stack.Screen
+                    name="image-viewer"
+                    options={{
+                      contentStyle: {
+                        backgroundColor: theme.imageBackground,
+                      },
+                      gestureEnabled: true,
+                      presentation: "modal",
+                    }}
+                  />
+                  <Stack.Screen
+                    name="settings-home"
+                    options={{
+                      animation: "slide_from_right",
+                      gestureEnabled: true,
+                      title: "Settings",
+                    }}
+                  />
+                  <Stack.Screen
+                    name="settings"
+                    options={{
+                      animation: "slide_from_right",
+                      gestureEnabled: true,
+                      title: "Settings",
+                    }}
+                  />
+                  <Stack.Screen
+                    name="workspace-file-editor"
+                    options={{
+                      animation: "slide_from_right",
+                      title: "File Editor",
+                    }}
+                  />
+                </Stack>
               </DesktopNavigationHost>
               <PortalHost />
             </BottomSheetModalProvider>

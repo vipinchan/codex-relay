@@ -304,7 +304,11 @@ export const ChatComposer = memo(function ChatComposer({
   onIgnoreInputRequest?: (request: PendingInputRequest) => Promise<boolean>;
   onKeyboardLayoutFrozenChange?: (frozen: boolean) => void;
   onRefreshUsageStatus?: () => Promise<void> | void;
-  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][], kinds?: InputAnswerKind[]) => Promise<boolean>;
+  onSubmitInputRequest?: (
+    request: PendingInputRequest,
+    answers: string[][],
+    kinds?: InputAnswerKind[],
+  ) => Promise<boolean>;
   onQueuedPromptPanelHeightChange?: (height: number) => void;
   onRemoveQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onRestoreQueuedPrompt?: (item: QueuedComposerPrompt) => void;
@@ -937,8 +941,8 @@ export const ChatComposer = memo(function ChatComposer({
           autoOpen
           key={pendingInputRequest.id}
           questions={pendingInputRequest.questions}
-          onSubmit={(answers,kinds) =>
-            onSubmitInputRequest?.(pendingInputRequest, answers,kinds) ?? Promise.resolve(false)
+          onSubmit={(answers, kinds) =>
+            onSubmitInputRequest?.(pendingInputRequest, answers, kinds) ?? Promise.resolve(false)
           }
           onSkip={() => onIgnoreInputRequest?.(pendingInputRequest) ?? Promise.resolve(false)}
         />
@@ -1071,7 +1075,13 @@ export const ChatComposer = memo(function ChatComposer({
             onChangeSelection={handleInputSelectionChange}
             onChangeText={handleInputTextChange}
             onKeyPress={(event) => {
-              if (shouldSendFromComposerKey(event.nativeEvent.key, isMacCatalystPlatform(), canSend && isInputEditable)) {
+              if (
+                shouldSendFromComposerKey(
+                  event.nativeEvent.key,
+                  isMacCatalystPlatform(),
+                  canSend && isInputEditable,
+                )
+              ) {
                 onSend();
               }
             }}
@@ -1115,17 +1125,19 @@ export const ChatComposer = memo(function ChatComposer({
         />
         <View style={styles.actionRow}>
           <View style={styles.leadingActions}>
-            {attachmentsEnabled ? <Button
-              accessibilityLabel="Open add menu"
-              onPress={openAddSheet}
-              disabled={disabled || isAttachBusy}
-              size="icon"
-              variant="ghost"
-              className="rounded-full size-8"
-              style={styles.iconButton}
-            >
-              <Icon name="newThread" size={20} tintColor={theme.text} />
-            </Button> : null}
+            {attachmentsEnabled ? (
+              <Button
+                accessibilityLabel="Open add menu"
+                onPress={openAddSheet}
+                disabled={disabled || isAttachBusy}
+                size="icon"
+                variant="ghost"
+                className="rounded-full size-8"
+                style={styles.iconButton}
+              >
+                <Icon name="newThread" size={20} tintColor={theme.text} />
+              </Button>
+            ) : null}
             {footer ? <View style={styles.footerRow}>{footer}</View> : null}
           </View>
           <ContextUsageRing usage={contextWindowUsage} onPress={onRefreshUsageStatus} />
@@ -1180,14 +1192,16 @@ export const ChatComposer = memo(function ChatComposer({
           disabled={isAttachBusy}
           onPress={() => attachFromSheet()}
         />
-        {onAttachFile && attachmentsEnabled ? <SheetActionRow
-          accessibilityLabel="上传资料 / Upload material"
-          icon="file"
-          title="文件 / Files"
-          subtitle="上传资料并发给当前节点 BOT（≤4 MiB）"
-          disabled={isAttachBusy}
-          onPress={() => attachFromSheet(onAttachFile)}
-        /> : null}
+        {onAttachFile && attachmentsEnabled ? (
+          <SheetActionRow
+            accessibilityLabel="上传资料 / Upload material"
+            icon="file"
+            title="文件 / Files"
+            subtitle="上传资料并发给当前节点 BOT（≤4 MiB）"
+            disabled={isAttachBusy}
+            onPress={() => attachFromSheet(onAttachFile)}
+          />
+        ) : null}
         {onCollaborationModeChange ? (
           <SheetActionRow
             accessibilityLabel={isPlanMode ? "Turn off Plan mode" : "Turn on Plan mode"}

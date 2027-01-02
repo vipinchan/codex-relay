@@ -114,8 +114,11 @@ export default function appConfig(_context: ConfigContext): ExpoConfig {
             "@hot-updater/expo",
             {
               channel:
-                process.env.EXPO_PUBLIC_CODEX_RELAY_ENABLE_OTA !== "1" ? "workflow-local" :
-                releaseChannel === "beta" || releaseChannel === "preview" ? "beta" : "production",
+                process.env.EXPO_PUBLIC_CODEX_RELAY_ENABLE_OTA !== "1"
+                  ? "workflow-local"
+                  : releaseChannel === "beta" || releaseChannel === "preview"
+                    ? "beta"
+                    : "production",
               publicKeyPath: "./keys/public-key.pem",
             },
           ],

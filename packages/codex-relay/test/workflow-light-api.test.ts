@@ -62,7 +62,12 @@ describe("ordinary workflow template and run", () => {
     expect((await (await app.request(`/v1/workflow/runs/${run.id}`)).json()).run).toEqual(run);
     const capacity = await app.request(`/v1/workflow/runs/${run.id}/storage`);
     expect(capacity.status).toBe(200);
-    expect((await capacity.json()).storage).toMatchObject({ managed: { files: 0, indexedBytes: 0 }, outputVersions: 0, historicalVersions: 0, captureMaxFiles: 30 });
+    expect((await capacity.json()).storage).toMatchObject({
+      managed: { files: 0, indexedBytes: 0 },
+      outputVersions: 0,
+      historicalVersions: 0,
+      captureMaxFiles: 30,
+    });
     expect((await app.request("/v1/workflow/runs/missing/storage")).status).toBe(404);
     expect((await (await app.request(`/v1/workflow/runs/${run.id}`)).json()).run).toEqual(run);
 

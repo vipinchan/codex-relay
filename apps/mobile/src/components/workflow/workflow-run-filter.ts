@@ -35,7 +35,9 @@ export function workflowMatchesFilter(
       return ["running", "pause_requested", "cancel_requested", "paused", "draft"].includes(state);
     case "attention":
       return (
-        ["waiting_review", "waiting_manual", "waiting_script", "waiting_collaboration"].includes(state) ||
+        ["waiting_review", "waiting_manual", "waiting_script", "waiting_collaboration"].includes(
+          state,
+        ) ||
         (["running", "blocked", "paused", "pause_requested"].includes(state) && taskPending > 0)
       );
     case "blocked":
@@ -67,7 +69,8 @@ export function workflowBoardLane(state: string, archived = false) {
   if (state === "blocked") return "blocked";
   if (state === "completed" || state === "cancelled" || state === "paused") return state;
   if (state === "waiting_review") return "review";
-  if (["waiting_manual", "waiting_script", "waiting_collaboration"].includes(state)) return "attention";
+  if (["waiting_manual", "waiting_script", "waiting_collaboration"].includes(state))
+    return "attention";
   return "running";
 }
 
@@ -85,7 +88,10 @@ export function workflowTemplateMatchesFilter(
 export type WorkflowTaskFilter = "all" | "active" | "review" | "problem" | "accepted" | "cancelled";
 function workflowTaskLane(state: string): Exclude<WorkflowTaskFilter, "all"> {
   if (state === "accepted" || state === "cancelled") return state;
-  if (["waiting_review", "waiting_manual", "waiting_script", "waiting_collaboration"].includes(state)) return "review";
+  if (
+    ["waiting_review", "waiting_manual", "waiting_script", "waiting_collaboration"].includes(state)
+  )
+    return "review";
   if (["failed", "rejected", "blocked"].includes(state)) return "problem";
   return "active";
 }

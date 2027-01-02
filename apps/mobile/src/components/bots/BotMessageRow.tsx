@@ -58,12 +58,14 @@ export function BotMessageRow({
     >
       {!user && !status ? (
         <Avatar
-          {...(onOpenMember ? {
-            accessibilityRole: "button" as const,
-            accessibilityLabel: tr(`进入 ${senderName} 的会话`, `Open ${senderName}'s session`),
-            onPress: onOpenMember,
-            hitSlop: 6,
-          } : {})}
+          {...(onOpenMember
+            ? {
+                accessibilityRole: "button" as const,
+                accessibilityLabel: tr(`进入 ${senderName} 的会话`, `Open ${senderName}'s session`),
+                onPress: onOpenMember,
+                hitSlop: 6,
+              }
+            : {})}
           style={[styles.senderAvatar, { backgroundColor: bot?.color ?? theme.accent }]}
         >
           <Text style={styles.senderInitial}>

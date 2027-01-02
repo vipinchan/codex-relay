@@ -4,7 +4,9 @@ import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { getWorkspaceChanges, getCodexRelayCacheIdentity } from "@/lib/codex-relay-api";
 import type { WorkspaceMarkdownPreviewTarget } from "@/components/chat/workspace-preview/markdown-target";
 
-const unavailable = () => { throw new Error("Bound session workspace preview is read-only."); };
+const unavailable = () => {
+  throw new Error("Bound session workspace preview is read-only.");
+};
 
 export function BoundWorkspacePreview({
   workspacePath,
@@ -42,7 +44,9 @@ export function BoundWorkspacePreview({
       onCheckoutBranch={unavailable}
       onCommitPush={unavailable}
       onCreatePullRequest={unavailable}
-      onRefreshChanges={async () => { await changes.refetch(); }}
+      onRefreshChanges={async () => {
+        await changes.refetch();
+      }}
     />
   );
 }

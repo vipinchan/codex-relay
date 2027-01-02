@@ -23,12 +23,25 @@ export default function MainTabsLayout() {
         // Expo Router defaults to borderless Android ripples that can spill
         // outside the small tab cell. Keep navigation and accessibility props
         // but use the same subtle press feedback for each of the four tabs.
-        tabBarButton: Platform.OS === "android"
-          ? ({ android_ripple: _ripple, pressColor: _color, pressOpacity: _opacity,
-               hoverEffect: _hover, href: _href, ref, style, ...props }) => (
-              <Pressable {...props} ref={ref as Ref<View>} style={({ pressed }) => [style, pressed && styles.tabPressed]} />
-            )
-          : undefined,
+        tabBarButton:
+          Platform.OS === "android"
+            ? ({
+                android_ripple: _ripple,
+                pressColor: _color,
+                pressOpacity: _opacity,
+                hoverEffect: _hover,
+                href: _href,
+                ref,
+                style,
+                ...props
+              }) => (
+                <Pressable
+                  {...props}
+                  ref={ref as Ref<View>}
+                  style={({ pressed }) => [style, pressed && styles.tabPressed]}
+                />
+              )
+            : undefined,
         tabBarStyle: isDesktop
           ? { display: "none" }
           : {

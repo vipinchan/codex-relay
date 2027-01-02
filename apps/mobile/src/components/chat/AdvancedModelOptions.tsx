@@ -89,7 +89,11 @@ export function AdvancedModelOptions({
         expanded={activeSection === "effort"}
         label={label("Effort")}
         onPress={() => toggleSection("effort")}
-        value={selectedReasoningEffort ? label(reasoningTitle(selectedReasoningEffort)) : label("Default")}
+        value={
+          selectedReasoningEffort
+            ? label(reasoningTitle(selectedReasoningEffort))
+            : label("Default")
+        }
       />
       {activeSection === "effort" && reasoningOptions.length > 0 ? (
         <>

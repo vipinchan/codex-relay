@@ -74,7 +74,11 @@ describe("thread list pagination", () => {
     }));
     const app = serverWithPages(listThreadsPage);
     const body = await (await app.request("/v1/threads?limit=20&cursor=older")).json();
-    expect(listThreadsPage).toHaveBeenCalledWith({ limit: 20, cursor: "older", includeThreadSource: true });
+    expect(listThreadsPage).toHaveBeenCalledWith({
+      limit: 20,
+      cursor: "older",
+      includeThreadSource: true,
+    });
     expect(body.threads).toHaveLength(1);
     expect(body.nextCursor).toBeNull();
   });

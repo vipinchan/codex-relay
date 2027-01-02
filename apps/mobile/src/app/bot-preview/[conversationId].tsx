@@ -10,5 +10,14 @@ export default function BotPreviewRoute() {
     memberBotId?: string;
     memberThreadId?: string;
   }>();
-  return <DesktopDetailFrame><BotPreviewScreen conversationId={conversationId} filePath={filePath} memberBotId={memberBotId} memberThreadId={memberThreadId} /></DesktopDetailFrame>;
+  return (
+    <DesktopDetailFrame>
+      <BotPreviewScreen
+        conversationId={conversationId}
+        filePath={filePath}
+        memberBotId={memberBotId}
+        memberThreadId={memberThreadId}
+      />
+    </DesktopDetailFrame>
+  );
 }

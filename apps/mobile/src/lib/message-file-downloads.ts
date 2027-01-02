@@ -203,7 +203,9 @@ export async function shareMessageFile(key: string) {
     return;
   }
   if (isMacCatalystPlatform()) {
-    const actions = requireOptionalNativeModule<{ exportVerifiedFile(uri: string): Promise<boolean> }>("WorkflowPdfPreview");
+    const actions = requireOptionalNativeModule<{
+      exportVerifiedFile(uri: string): Promise<boolean>;
+    }>("WorkflowPdfPreview");
     if (!actions?.exportVerifiedFile) throw new Error("Native file export is unavailable.");
     if (states.get(key) === state) await actions.exportVerifiedFile(state.file.uri);
     return;

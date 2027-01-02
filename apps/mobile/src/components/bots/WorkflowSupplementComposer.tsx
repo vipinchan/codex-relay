@@ -37,9 +37,16 @@ export function WorkflowSupplementComposer({
   send: (attemptId: string, input: Instruction) => Promise<Outcome>;
   onSent: () => Promise<void>;
 }) {
-  const modelsQuery = useQuery({queryKey: serverStateKeys.models(), queryFn: serverStateQueryFns.models, enabled: !!turnId});
+  const modelsQuery = useQuery({
+    queryKey: serverStateKeys.models(),
+    queryFn: serverStateQueryFns.models,
+    enabled: !!turnId,
+  });
   const busy = useRef(false);
-  const composerId = botComposerKey(getCodexRelayPairingIdentity(), JSON.stringify([conversationId,attemptId,"supplement"]));
+  const composerId = botComposerKey(
+    getCodexRelayPairingIdentity(),
+    JSON.stringify([conversationId, attemptId, "supplement"]),
+  );
   const [pending, setPending] = useState<Instruction>();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -47,7 +54,9 @@ export function WorkflowSupplementComposer({
     const text = getComposerDraft(composerId).trim();
     if (busy.current || (!pending && (!turnId || !text))) return;
     if (!pending && text.length > 10000) {
-      setNotice(tr("补充指令最多 10000 字符。","Supplemental instruction is limited to 10000 characters."));
+      setNotice(
+        tr("补充指令最多 10000 字符。", "Supplemental instruction is limited to 10000 characters."),
+      );
       return;
     }
     const instruction = pending ?? {
@@ -63,7 +72,8 @@ export function WorkflowSupplementComposer({
       const result = await send(attemptId, instruction);
       if (result.status === "accepted") {
         setPending(undefined);
-        if (getComposerDraft(composerId).trim() === instruction.text) setComposerDraft("",composerId);
+        if (getComposerDraft(composerId).trim() === instruction.text)
+          setComposerDraft("", composerId);
         setNotice("");
       } else {
         setNotice(
@@ -90,8 +100,14 @@ export function WorkflowSupplementComposer({
       <ChatComposer
         composerThreadId={composerId}
         collaborationMode="default"
-        placeholder={botName ? tr(`补充指令给 ${botName}`,`Add instruction to ${botName}`) : tr("补充要求或上下文","Add requirements or context")}
-        footer={<LockedBotSessionControls role={frozenRole} models={modelsQuery.data?.models ?? []} />}
+        placeholder={
+          botName
+            ? tr(`补充指令给 ${botName}`, `Add instruction to ${botName}`)
+            : tr("补充要求或上下文", "Add requirements or context")
+        }
+        footer={
+          <LockedBotSessionControls role={frozenRole} models={modelsQuery.data?.models ?? []} />
+        }
         enableFileMentions={false}
         attachmentsEnabled={false}
         disabled={!!pending || sending || !turnId}
@@ -106,9 +122,20 @@ export function WorkflowSupplementComposer({
         skills={[]}
         skillsLoadState="idle"
       />
-      {pending ? <Pressable accessibilityRole="button" disabled={sending} onPress={() => void submit()} style={styles.action}>
-        <Text style={styles.button}>{sending ? tr("发送中…","Sending…") : tr("核对／重试原请求","Check / retry same request")}</Text>
-      </Pressable> : null}
+      {pending ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={sending}
+          onPress={() => void submit()}
+          style={styles.action}
+        >
+          <Text style={styles.button}>
+            {sending
+              ? tr("发送中…", "Sending…")
+              : tr("核对／重试原请求", "Check / retry same request")}
+          </Text>
+        </Pressable>
+      ) : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
     </View>
   );

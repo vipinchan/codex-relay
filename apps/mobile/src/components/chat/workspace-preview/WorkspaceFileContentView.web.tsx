@@ -35,10 +35,18 @@ export const WorkspaceFileContentView = memo(function WorkspaceFileContentView({
         title={appText("HTML 静态预览", "Static HTML preview")}
         sandbox=""
         srcDoc={policy + content}
-        style={{ width: "100%", height: 420, border: `1px solid ${theme.border}`, background: theme.background }}
+        style={{
+          width: "100%",
+          height: 420,
+          border: `1px solid ${theme.border}`,
+          background: theme.background,
+        }}
       />
       <div style={{ color: theme.textSecondary, fontSize: 12 }}>
-        {appText("静态预览不运行脚本或加载外部资源。", "Static preview does not run scripts or load external resources.")}
+        {appText(
+          "静态预览不运行脚本或加载外部资源。",
+          "Static preview does not run scripts or load external resources.",
+        )}
       </div>
     </div>
   );

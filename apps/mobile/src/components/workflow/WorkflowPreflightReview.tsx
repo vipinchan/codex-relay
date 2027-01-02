@@ -176,7 +176,9 @@ export function WorkflowPreflightReview({
             <Text style={{ color: theme.textSecondary }}>{r.runtimeMode}</Text>
           </View>
         ))}
-        <View style={{ gap: 6, padding: 12, borderRadius: 8, backgroundColor: theme.backgroundElement }}>
+        <View
+          style={{ gap: 6, padding: 12, borderRadius: 8, backgroundColor: theme.backgroundElement }}
+        >
           <Text style={{ fontWeight: "600" }}>
             {botText("BOT 工作目录规划", "BOT workspace plan")}
           </Text>
@@ -187,7 +189,10 @@ export function WorkflowPreflightReview({
                 {botText("<实例ID>", "<instance ID>")}/bots/
                 {botText("<BOT名--ID>", "<BOT name--ID>")}/
                 {preview.kind === "pipeline" && preview.steps.some((s) => s.fanout)
-                  ? botText("[stages/<阶段ID>/ 或 tasks/<任务ID>/]", "[stages/<stage ID>/ or tasks/<task ID>/]")
+                  ? botText(
+                      "[stages/<阶段ID>/ 或 tasks/<任务ID>/]",
+                      "[stages/<stage ID>/ or tasks/<task ID>/]",
+                    )
                   : ""}
                 sessions/{botText("<会话ID>", "<session ID>")}
               </Text>
@@ -200,7 +205,10 @@ export function WorkflowPreflightReview({
             </>
           ) : (
             <Text style={{ color: theme.textSecondary }}>
-              {botText("当前无 BOT 执行，不创建 BOT 会话目录。", "No BOT execution; no BOT session directory is created.")}
+              {botText(
+                "当前无 BOT 执行，不创建 BOT 会话目录。",
+                "No BOT execution; no BOT session directory is created.",
+              )}
             </Text>
           )}
         </View>
@@ -215,13 +223,17 @@ export function WorkflowPreflightReview({
             <Text style={{ color: theme.textSecondary }}>
               {[
                 preview.roles.find((r) => r.id === s.botId)?.name,
-                s.interactionMode === "collaborative" ? botText("协作执行","Collaborative") : undefined,
+                s.interactionMode === "collaborative"
+                  ? botText("协作执行", "Collaborative")
+                  : undefined,
                 s.validatorId,
                 s.autoReworkLimit
                   ? botText("自动返工上限", "Auto rework limit") + " " + s.autoReworkLimit
                   : undefined,
                 s.fanout
-                  ? s.fanout.sessionMode==="shared" ? botText("共用会话逐项验收","Shared session, per-task review") : botText("并行上限", "Parallel limit") + " " + s.fanout.concurrencyLimit
+                  ? s.fanout.sessionMode === "shared"
+                    ? botText("共用会话逐项验收", "Shared session, per-task review")
+                    : botText("并行上限", "Parallel limit") + " " + s.fanout.concurrencyLimit
                   : undefined,
                 s.reviewerBotId
                   ? "Reviewer: " + preview.roles.find((r) => r.id === s.reviewerBotId)?.name

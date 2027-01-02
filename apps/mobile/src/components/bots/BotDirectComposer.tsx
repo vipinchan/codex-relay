@@ -43,7 +43,7 @@ export function BotDirectComposer({
   onCancel: () => void;
   onSent: () => Promise<void>;
   workflowLocked?: boolean;
-  member?: {botId: string; threadId: string; workspacePath: string};
+  member?: { botId: string; threadId: string; workspacePath: string };
   frozenRole?: FrozenRole;
   onAttachFile?: () => Promise<void>;
   uploadingFile?: boolean;
@@ -57,7 +57,10 @@ export function BotDirectComposer({
 
   const queryClient = useQueryClient();
   const serverUrl = getCodexRelayCacheIdentity();
-  const composerId = botComposerKey(getCodexRelayPairingIdentity(), member ? JSON.stringify([conversation.id, member.botId, member.threadId]) : conversation.id);
+  const composerId = botComposerKey(
+    getCodexRelayPairingIdentity(),
+    member ? JSON.stringify([conversation.id, member.botId, member.threadId]) : conversation.id,
+  );
   const workspacePath = member?.workspacePath ?? conversation.workspacePath;
   const configLocked = workflowLocked || !!member;
   const preferenceTail = useRef(Promise.resolve());
@@ -87,15 +90,18 @@ export function BotDirectComposer({
   });
   const models = modelsQuery.data?.models ?? [];
   const preferences = optimisticPreferences ?? conversation.preferences;
-  const selectedModel = workflowLocked ? frozenRole?.model : preferences.model ?? bot.model;
+  const selectedModel = workflowLocked ? frozenRole?.model : (preferences.model ?? bot.model);
   const model = modelForSelection(models, selectedModel);
   const modelChanged = !!preferences.model && preferences.model !== bot.model;
   const effort = reasoningEffortForModel(
     model,
-    workflowLocked ? frozenRole?.reasoningEffort : preferences.reasoningEffort ?? (modelChanged ? undefined : bot.reasoningEffort),
+    workflowLocked
+      ? frozenRole?.reasoningEffort
+      : (preferences.reasoningEffort ?? (modelChanged ? undefined : bot.reasoningEffort)),
   );
-  const tier = workflowLocked ? frozenRole?.serviceTier :
-    "serviceTier" in preferences
+  const tier = workflowLocked
+    ? frozenRole?.serviceTier
+    : "serviceTier" in preferences
       ? (preferences.serviceTier ?? undefined)
       : modelChanged
         ? undefined
@@ -103,8 +109,9 @@ export function BotDirectComposer({
   const supportsImages = !model?.inputModalities || model.inputModalities.includes("image");
   const running =
     hasRunning ||
-    (!member && (runtimeQuery.data?.runtimeState === "running" ||
-    runtimeQuery.data?.runtimeState === "queued"));
+    (!member &&
+      (runtimeQuery.data?.runtimeState === "running" ||
+        runtimeQuery.data?.runtimeState === "queued"));
   const { attaching, sending, pending, error, attachImages, send, discardPending } =
     useBotSubmission({
       composerId,
@@ -173,34 +180,58 @@ export function BotDirectComposer({
         composerThreadId={composerId}
         collaborationMode="default"
         placeholder={botText(`发消息给 ${bot.name}`, `Message ${bot.name}`)}
-        disabled={sending || !!pending || savingPreferences > 0 || uploadingFile || (workflowLocked && running)}
+        disabled={
+          sending ||
+          !!pending ||
+          savingPreferences > 0 ||
+          uploadingFile ||
+          (workflowLocked && running)
+        }
         inputEditable
         isAttachingImage={attaching || uploadingFile}
         isRunning={workflowLocked ? false : running}
-        contextWindowUsage={member ? undefined : runtimeQuery.data?.contextWindowUsage ?? undefined}
-        footer={configLocked ? <LockedBotSessionControls models={models} role={workflowLocked ? frozenRole : { model: selectedModel, reasoningEffort: effort, serviceTier: tier, runtimeMode: preferences.runtimeMode ?? bot.runtimeMode }} /> :
-          <ChatControls
-            models={models}
-            runtimeMode={preferences.runtimeMode ?? bot.runtimeMode}
-            selectedModel={selectedModel}
-            selectedReasoningEffort={effort}
-            selectedServiceTier={tier}
-            onRuntimeModeChange={(runtimeMode) => changePreferences({ runtimeMode })}
-            onSelectedModelChange={(nextModel, nextEffort) => {
-              const next = models.find((item) => item.model === nextModel);
-              changePreferences({
-                model: nextModel,
-                reasoningEffort: reasoningEffortForModel(next, nextEffort) ?? null,
-                serviceTier: next?.serviceTiers.some((item) => item.id === tier) ? tier : null,
-              });
-            }}
-            onSelectedReasoningEffortChange={(reasoningEffort) =>
-              changePreferences({ reasoningEffort: reasoningEffort ?? null })
-            }
-            onSelectedServiceTierChange={(serviceTier) =>
-              changePreferences({ serviceTier: serviceTier ?? null })
-            }
-          />
+        contextWindowUsage={
+          member ? undefined : (runtimeQuery.data?.contextWindowUsage ?? undefined)
+        }
+        footer={
+          configLocked ? (
+            <LockedBotSessionControls
+              models={models}
+              role={
+                workflowLocked
+                  ? frozenRole
+                  : {
+                      model: selectedModel,
+                      reasoningEffort: effort,
+                      serviceTier: tier,
+                      runtimeMode: preferences.runtimeMode ?? bot.runtimeMode,
+                    }
+              }
+            />
+          ) : (
+            <ChatControls
+              models={models}
+              runtimeMode={preferences.runtimeMode ?? bot.runtimeMode}
+              selectedModel={selectedModel}
+              selectedReasoningEffort={effort}
+              selectedServiceTier={tier}
+              onRuntimeModeChange={(runtimeMode) => changePreferences({ runtimeMode })}
+              onSelectedModelChange={(nextModel, nextEffort) => {
+                const next = models.find((item) => item.model === nextModel);
+                changePreferences({
+                  model: nextModel,
+                  reasoningEffort: reasoningEffortForModel(next, nextEffort) ?? null,
+                  serviceTier: next?.serviceTiers.some((item) => item.id === tier) ? tier : null,
+                });
+              }}
+              onSelectedReasoningEffortChange={(reasoningEffort) =>
+                changePreferences({ reasoningEffort: reasoningEffort ?? null })
+              }
+              onSelectedServiceTierChange={(serviceTier) =>
+                changePreferences({ serviceTier: serviceTier ?? null })
+              }
+            />
+          )
         }
         onAttachImage={attachImages}
         onAttachFile={onAttachFile}
@@ -212,7 +243,7 @@ export function BotDirectComposer({
         }}
         queuedPrompts={[]}
         rateLimitBuckets={limitsQuery.data?.buckets ?? []}
-        skills={configLocked ? [] : skillsQuery.data?.skills ?? []}
+        skills={configLocked ? [] : (skillsQuery.data?.skills ?? [])}
         skillsLoadState={
           skillsQuery.isPending ? "loading" : skillsQuery.isError ? "failed" : "loaded"
         }

@@ -101,9 +101,14 @@ export function createBotRuntime(
   const workspaceTails = new Map<string, Promise<void>>();
   const threadBotIds = new Map<string, string>();
   type TimelineContext = {
-    conversationId: string; botId: string; userMessageId: string; replyId: string;
-    turnId?: string; tail: Promise<void>; asked: boolean;
-    items: Map<string, {id: string; text: string; completed: boolean}>;
+    conversationId: string;
+    botId: string;
+    userMessageId: string;
+    replyId: string;
+    turnId?: string;
+    tail: Promise<void>;
+    asked: boolean;
+    items: Map<string, { id: string; text: string; completed: boolean }>;
     sinceQuestion: Set<string>;
   };
   const threadContexts = new Map<string, TimelineContext>();
@@ -118,45 +123,73 @@ export function createBotRuntime(
       if (!content) return;
       if (item) {
         if (item.text !== content) await store.completeMessage(item.id, content, "completed");
-        item.text = content; item.completed ||= completed;
+        item.text = content;
+        item.completed ||= completed;
       } else {
         const row = await store.appendMessage({
-          conversationId:context.conversationId, botId:context.botId, sender:"bot",
-          content, replyToMessageId:context.userMessageId,
-          runtime:{threadId:root.runtime?.threadId, timelineParentId:root.id, botName:root.runtime?.botName},
+          conversationId: context.conversationId,
+          botId: context.botId,
+          sender: "bot",
+          content,
+          replyToMessageId: context.userMessageId,
+          runtime: {
+            threadId: root.runtime?.threadId,
+            timelineParentId: root.id,
+            botName: root.runtime?.botName,
+          },
         });
-        context.items.set(itemId,{id:row.id,text:content,completed});
+        context.items.set(itemId, { id: row.id, text: content, completed });
         context.sinceQuestion.add(itemId);
       }
     });
     context.tail = next;
     // Terminal/approval barriers explicitly await the same work; don't leak an unhandled rejection.
-    void next.catch(()=>undefined);
+    void next.catch(() => undefined);
     return next;
   }
   function acceptTextNotification(notification: import("./app-server.js").AppServerNotification) {
     if (!notification.params || typeof notification.params !== "object") return;
-    const params=notification.params as Record<string,unknown>;
-    const context=threadContexts.get(String(params.threadId ?? ""));
-    if (!context || typeof params.turnId !== "string" || (context.turnId && context.turnId !== params.turnId)) return;
-    if(notification.method === "item/agentMessage/delta" && typeof params.itemId==="string" && typeof params.delta==="string"){
+    const params = notification.params as Record<string, unknown>;
+    const context = threadContexts.get(String(params.threadId ?? ""));
+    if (
+      !context ||
+      typeof params.turnId !== "string" ||
+      (context.turnId && context.turnId !== params.turnId)
+    )
+      return;
+    if (
+      notification.method === "item/agentMessage/delta" &&
+      typeof params.itemId === "string" &&
+      typeof params.delta === "string"
+    ) {
       context.turnId ??= params.turnId;
-      void queueText(context,params.itemId,params.delta,false);
-    } else if (notification.method==="item/completed" && params.item && typeof params.item==="object"){
-      const item=params.item as Record<string,unknown>;
-      if(item.type==="agentMessage" && typeof item.id==="string" && typeof item.text==="string"){
+      void queueText(context, params.itemId, params.delta, false);
+    } else if (
+      notification.method === "item/completed" &&
+      params.item &&
+      typeof params.item === "object"
+    ) {
+      const item = params.item as Record<string, unknown>;
+      if (
+        item.type === "agentMessage" &&
+        typeof item.id === "string" &&
+        typeof item.text === "string"
+      ) {
         context.turnId ??= params.turnId;
-        void queueText(context,item.id,item.text,true);
+        void queueText(context, item.id, item.text, true);
       }
     }
   }
-  async function flushBeforeApproval(threadId:string,turnId?:string){
-    const context=threadContexts.get(threadId);
-    if(!context || (context.turnId && turnId && context.turnId!==turnId)) return undefined;
-    context.asked=true;
-    context.turnId ??=turnId;
+  async function flushBeforeApproval(threadId: string, turnId?: string) {
+    const context = threadContexts.get(threadId);
+    if (!context || (context.turnId && turnId && context.turnId !== turnId)) return undefined;
+    context.asked = true;
+    context.turnId ??= turnId;
     await context.tail;
-    const text=[...context.sinceQuestion].map(id=>context.items.get(id)?.text ?? "").filter(Boolean).join("\n\n");
+    const text = [...context.sinceQuestion]
+      .map((id) => context.items.get(id)?.text ?? "")
+      .filter(Boolean)
+      .join("\n\n");
     context.sinceQuestion.clear();
     return text || undefined;
   }
@@ -279,7 +312,7 @@ export function createBotRuntime(
       cleanupAppServerListener();
       cleanupAppServerListener = undefined;
       cleanupTextListener?.();
-      cleanupTextListener=undefined;
+      cleanupTextListener = undefined;
     }
   }
 
@@ -368,8 +401,10 @@ export function createBotRuntime(
           ? `\nPreferred plugins for this BOT: ${definition.preferredPlugins.join(", ")}. Use them when relevant.`
           : "");
       let savedThread = await store.getThread(conversation.id, bot.id);
-      if ((workflow?.expectedThreadId && savedThread?.threadId !== workflow.expectedThreadId) ||
-          (expectedMemberThreadId && savedThread?.threadId !== expectedMemberThreadId))
+      if (
+        (workflow?.expectedThreadId && savedThread?.threadId !== workflow.expectedThreadId) ||
+        (expectedMemberThreadId && savedThread?.threadId !== expectedMemberThreadId)
+      )
         throw new Error("Original Codex Thread is unavailable; do not create a replacement.");
       let executionPath = conversation.workspacePath;
       let sessionWorkspace: { workspacePath: string; workspaceIdentity: string } | undefined;
@@ -513,14 +548,24 @@ export function createBotRuntime(
       threadContexts.set(savedThread.threadId, {
         conversationId: conversation.id,
         botId: bot.id,
-        userMessageId: userMessage.id, replyId:reply.id, tail:Promise.resolve(), asked:false, items:new Map(), sinceQuestion:new Set(),
+        userMessageId: userMessage.id,
+        replyId: reply.id,
+        tail: Promise.resolve(),
+        asked: false,
+        items: new Map(),
+        sinceQuestion: new Set(),
       });
       if ((await store.getMessage(reply.id))?.status !== "running") return;
       const unseenGroupMessages =
         conversation.kind === "group"
           ? (await store.listMessagesAfter(conversation.id, savedThread.lastSeenSeq, reply.seq - 1))
               .slice(-30)
-              .filter((message) => message.status === "completed" && !message.runtime?.timelineParentId && message.id !== userMessage.id)
+              .filter(
+                (message) =>
+                  message.status === "completed" &&
+                  !message.runtime?.timelineParentId &&
+                  message.id !== userMessage.id,
+              )
               .map(
                 (message) =>
                   `[${message.sender}${message.botId ? ` ${message.botId}` : ""}] ${message.content}`,
@@ -597,8 +642,8 @@ export function createBotRuntime(
               excludeSlashTmp: false,
             },
       });
-      const timeline=threadContexts.get(savedThread.threadId)!;
-      timeline.turnId=turn.id;
+      const timeline = threadContexts.get(savedThread.threadId)!;
+      timeline.turnId = turn.id;
       await workflow?.started(savedThread.threadId, turn.id);
       const startedModel = confirmedTurnModel(turn) ?? envelopeModel;
       if (startedModel) {
@@ -630,11 +675,11 @@ export function createBotRuntime(
       if (timeline.items.size || timeline.asked) {
         for (const item of current.items) {
           if (item.type === "agentMessage" && "text" in item && typeof item.text === "string")
-            await queueText(timeline,item.id,item.text,true);
+            await queueText(timeline, item.id, item.text, true);
         }
-        if(timeline.items.size) {
-          runtime={...runtime,timelineProjected:true};
-          await store.setMessageRuntime(reply.id,runtime);
+        if (timeline.items.size) {
+          runtime = { ...runtime, timelineProjected: true };
+          await store.setMessageRuntime(reply.id, runtime);
         }
       }
       const finishedModel = confirmedTurnModel(current);

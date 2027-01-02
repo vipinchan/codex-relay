@@ -32,8 +32,13 @@ export function ChatShellHeader({
   return (
     <View pointerEvents="box-none" style={styles.header}>
       {leadingAction ? <HeaderButton action={leadingAction} /> : null}
-      <Pressable disabled={!onTitlePress} onPress={onTitlePress} accessibilityRole={onTitlePress ? "button" : undefined}
-        accessibilityLabel={titleActionLabel} style={styles.titleGroup}>
+      <Pressable
+        disabled={!onTitlePress}
+        onPress={onTitlePress}
+        accessibilityRole={onTitlePress ? "button" : undefined}
+        accessibilityLabel={titleActionLabel}
+        style={styles.titleGroup}
+      >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <ThemedText type="smallBold" style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>
             {title}

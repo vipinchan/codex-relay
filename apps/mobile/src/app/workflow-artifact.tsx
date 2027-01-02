@@ -12,14 +12,14 @@ export default function WorkflowArtifact() {
   }>();
   return (
     <DesktopDetailFrame owner="workflow">
-    <WorkflowArtifactScreen
-      attemptId={attemptId ?? ""}
-      materialRunId={materialRunId}
-      index={index === undefined ? -1 : Number(index)}
-      stage={stage}
-      version={version}
-      status={status}
-    />
+      <WorkflowArtifactScreen
+        attemptId={attemptId ?? ""}
+        materialRunId={materialRunId}
+        index={index === undefined ? -1 : Number(index)}
+        stage={stage}
+        version={version}
+        status={status}
+      />
     </DesktopDetailFrame>
   );
 }

@@ -805,12 +805,27 @@ export async function createBotStore(path: string) {
     return getMessage(id);
   }
 
-  async function resolveActivity(id: string, decision: string, answerGroups?: string[][], answerKinds?: string[]) {
+  async function resolveActivity(
+    id: string,
+    decision: string,
+    answerGroups?: string[][],
+    answerKinds?: string[],
+  ) {
     const message = await getMessage(id);
     if (!message?.activity) return undefined;
     const activity = {
       ...message.activity,
-      details: { ...message.activity.details, approvalResolved: true, approvalDecision: decision, ...(answerGroups && (decision==="approve" || decision==="approve-for-session") ? { approvalAnswers: answerGroups, ...(answerKinds ? { approvalAnswerKinds: answerKinds } : {}) } : {}) },
+      details: {
+        ...message.activity.details,
+        approvalResolved: true,
+        approvalDecision: decision,
+        ...(answerGroups && (decision === "approve" || decision === "approve-for-session")
+          ? {
+              approvalAnswers: answerGroups,
+              ...(answerKinds ? { approvalAnswerKinds: answerKinds } : {}),
+            }
+          : {}),
+      },
       updatedAt: new Date().toISOString(),
     };
     await db
@@ -839,11 +854,12 @@ export async function createBotStore(path: string) {
       .all(conversationId, cursor ?? Number.MAX_SAFE_INTEGER, limit + 1);
     const more = rows.length > limit;
     const messages = rows.slice(0, limit).map((row) => parseMessage(row));
-    const nextCursor=more ? String(messages.at(-1)!.seq) : null;
+    const nextCursor = more ? String(messages.at(-1)!.seq) : null;
     if (cursor === undefined && more) {
-      const active=await db.prepare(`SELECT ${messageColumns} FROM bot_messages
+      const active = await db
+        .prepare(`SELECT ${messageColumns} FROM bot_messages
         WHERE conversation_id=? AND status='running' AND sender='bot' AND seq<? ORDER BY seq DESC`)
-        .all(conversationId,messages.at(-1)!.seq);
+        .all(conversationId, messages.at(-1)!.seq);
       messages.push(...active.map(parseMessage));
     }
     return { messages, nextCursor };
@@ -974,11 +990,13 @@ export async function createBotStore(path: string) {
     return BotSessionBindingSchema.array().parse(rows);
   }
   async function listThreadIds() {
-    const rows = await db.prepare(`
+    const rows = await db
+      .prepare(`
       SELECT thread_id FROM bot_threads WHERE thread_id IS NOT NULL
       UNION SELECT thread_id FROM workflow_light_attempts WHERE thread_id IS NOT NULL
       UNION SELECT thread_id FROM workflow_light_reviews WHERE thread_id IS NOT NULL
-    `).all();
+    `)
+      .all();
     return new Set(rows.map((row) => String(row.thread_id)));
   }
 

@@ -29,7 +29,10 @@ vi.mock("@tanstack/react-query", () => ({
             name: "Fixture group",
             botId: "bot",
             workspacePath: "/fixture",
-            workflow: state.workflow && !state.group ? { runId: "run", stageId: "stage", attemptId: "attempt" } : undefined,
+            workflow:
+              state.workflow && !state.group
+                ? { runId: "run", stageId: "stage", attemptId: "attempt" }
+                : undefined,
             preferences: { model: "fixture" },
           }
         : queryKey[0] === "bot-definition"
@@ -47,7 +50,20 @@ vi.mock("@tanstack/react-query", () => ({
             }
           : queryKey[0] === "workflow-run"
             ? { name: "Fixture pipeline", stages: [{ id: "stage", name: "Fixture stage" }] }
-            : queryKey[0] === "session-bindings" ? (state.binding ? [{kind:"group", conversationId:"conversation", botId:"member", threadId:"member-thread", workspacePath:"/fixture/member", botName:"Fixture member"}] : []) : { runtimeState: "idle", threadId: "thread", next: {}, active: {} },
+            : queryKey[0] === "session-bindings"
+              ? state.binding
+                ? [
+                    {
+                      kind: "group",
+                      conversationId: "conversation",
+                      botId: "member",
+                      threadId: "member-thread",
+                      workspacePath: "/fixture/member",
+                      botName: "Fixture member",
+                    },
+                  ]
+                : []
+              : { runtimeState: "idle", threadId: "thread", next: {}, active: {} },
   }),
 }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn() }, useFocusEffect: () => {} }));
@@ -68,7 +84,9 @@ vi.mock("@/components/chat/workspace-preview/FileWorkspacePreviewTab", () => ({
 vi.mock("@/components/chat/workspace-preview/MarkdownWorkspacePreviewTab", () => ({
   MarkdownWorkspacePreviewTab: () => null,
 }));
-vi.mock("./BotGroupSettingsScreen", () => ({ BotGroupSettingsScreen: () => "GROUP ROOT SETTINGS" }));
+vi.mock("./BotGroupSettingsScreen", () => ({
+  BotGroupSettingsScreen: () => "GROUP ROOT SETTINGS",
+}));
 vi.mock("./BotDefinitionPreview", () => ({
   BotConfigurationRow: () => null,
   BotPreferredCapabilities: () => null,
@@ -76,9 +94,15 @@ vi.mock("./BotDefinitionPreview", () => ({
   BotPreviewDisclosure: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("./bot-ui", () => ({
-  BotPage: ({ title, children }: { title: string; children: React.ReactNode }) => <div>{title}{children}</div>,
+  BotPage: ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <div>
+      {title}
+      {children}
+    </div>
+  ),
   BotPreviewTabs: () => null,
-  BotRow: ({ title, subtitle }: { title: string; subtitle?: string }) => React.createElement("div", null, title, subtitle),
+  BotRow: ({ title, subtitle }: { title: string; subtitle?: string }) =>
+    React.createElement("div", null, title, subtitle),
   botError: String,
   botText: (_: string, en: string) => en,
 }));
@@ -116,7 +140,13 @@ it("removes edit, promote and context reset actions from Workflow previews witho
 
 it("shows the same session configuration for an exact Group member and retains separate Group root settings", () => {
   state.group = true;
-  const member = renderToStaticMarkup(<BotPreviewScreen conversationId="conversation" memberBotId="member" memberThreadId="member-thread" />);
+  const member = renderToStaticMarkup(
+    <BotPreviewScreen
+      conversationId="conversation"
+      memberBotId="member"
+      memberThreadId="member-thread"
+    />,
+  );
   expect(member).toContain("Session settings");
   expect(member).toContain("Associated BOT");
   expect(member).toContain("Associated Workflow instance");
@@ -127,10 +157,18 @@ it("shows the same session configuration for an exact Group member and retains s
   expect(member).not.toContain("Restart execution context");
   expect(member).not.toContain("Edit BOT settings");
   state.binding = false;
-  const stale = renderToStaticMarkup(<BotPreviewScreen conversationId="conversation" memberBotId="member" memberThreadId="wrong-thread" />);
+  const stale = renderToStaticMarkup(
+    <BotPreviewScreen
+      conversationId="conversation"
+      memberBotId="member"
+      memberThreadId="wrong-thread"
+    />,
+  );
   expect(stale).toContain("BOT association unconfirmed");
   expect(stale).not.toContain("Edit BOT settings");
-  expect(renderToStaticMarkup(<BotPreviewScreen conversationId="conversation" />)).toContain("GROUP ROOT SETTINGS");
+  expect(renderToStaticMarkup(<BotPreviewScreen conversationId="conversation" />)).toContain(
+    "GROUP ROOT SETTINGS",
+  );
   state.group = false;
   state.binding = true;
 });

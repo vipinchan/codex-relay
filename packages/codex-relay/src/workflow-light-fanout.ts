@@ -88,7 +88,9 @@ export function planFanout(
   const blocked = slots.some((s) => blockedStates.has(s.state));
   const allAccepted = slots.every((s) => s.state === "accepted");
   // No new reservations in pause, cancellation, or unknown/failed delivery; only explicit targeted retry may requeue.
-  const held = shared && slots.some((s) => s.state === "waiting_review" || s.state === "waiting_collaboration");
+  const held =
+    shared &&
+    slots.some((s) => s.state === "waiting_review" || s.state === "waiting_collaboration");
   const ready =
     control === "running" && !blocked && !allAccepted && !held
       ? slots
@@ -111,11 +113,11 @@ export function planFanout(
             ? "blocked"
             : shared && slots.some((s) => s.state === "waiting_collaboration")
               ? "waiting_collaboration"
-            : active || ready.length
-              ? "running"
-              : slots.some((s) => s.state === "waiting_review")
-                ? "waiting_review"
-                : "pending";
+              : active || ready.length
+                ? "running"
+                : slots.some((s) => s.state === "waiting_review")
+                  ? "waiting_review"
+                  : "pending";
   return {
     state,
     ready,

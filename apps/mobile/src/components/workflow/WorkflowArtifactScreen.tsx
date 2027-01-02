@@ -10,7 +10,11 @@ import { Icon } from "@/components/ui/icon";
 import { Fonts } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
-import { getCodexRelayCacheIdentity, getWorkflowArtifactPreview, getWorkflowMaterialPreview } from "@/lib/codex-relay-api";
+import {
+  getCodexRelayCacheIdentity,
+  getWorkflowArtifactPreview,
+  getWorkflowMaterialPreview,
+} from "@/lib/codex-relay-api";
 import { useState } from "react";
 import { artifactViewKind, formatArtifactSize } from "./workflow-presentation";
 import { WorkflowArtifactBinary } from "./WorkflowArtifactBinary";
@@ -35,8 +39,17 @@ export function WorkflowArtifactScreen({
   const theme = useTheme();
   const ops = useComputerOperations({ getWorkflowArtifactPreview, getWorkflowMaterialPreview });
   const q = useQuery({
-    queryKey: ["workflow-artifact", getCodexRelayCacheIdentity(), materialRunId ? "material" : "artifact", materialRunId ?? attemptId, index],
-    queryFn: () => materialRunId ? ops.getWorkflowMaterialPreview(materialRunId, index) : ops.getWorkflowArtifactPreview(attemptId, index),
+    queryKey: [
+      "workflow-artifact",
+      getCodexRelayCacheIdentity(),
+      materialRunId ? "material" : "artifact",
+      materialRunId ?? attemptId,
+      index,
+    ],
+    queryFn: () =>
+      materialRunId
+        ? ops.getWorkflowMaterialPreview(materialRunId, index)
+        : ops.getWorkflowArtifactPreview(attemptId, index),
     enabled: !!(materialRunId ?? attemptId) && Number.isInteger(index) && index >= 0,
   });
   const [showTechnical, setShowTechnical] = useState(false);
@@ -125,7 +138,9 @@ export function WorkflowArtifactScreen({
                   version,
                   status,
                   formatArtifactSize(artifact.size),
-                  materialRunId ? botText("已绑定输入 · 只读", "Registered input · read-only") : botText("只读快照", "Read-only snapshot"),
+                  materialRunId
+                    ? botText("已绑定输入 · 只读", "Registered input · read-only")
+                    : botText("只读快照", "Read-only snapshot"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

@@ -9,8 +9,12 @@ export function groupMemberMessages(messages: BotMessage[], botId: string, threa
     (m) =>
       ids.has(m.id) ||
       (m.sender === "user" && prompts.has(m.id)) ||
-      (m.sender === "status" && m.botId === botId &&
-        (m.activity ? m.activity.threadId === threadId && (prompts.has(m.replyToMessageId) || ids.has(m.replyToMessageId ?? "")) : ids.has(m.replyToMessageId ?? ""))),
+      (m.sender === "status" &&
+        m.botId === botId &&
+        (m.activity
+          ? m.activity.threadId === threadId &&
+            (prompts.has(m.replyToMessageId) || ids.has(m.replyToMessageId ?? ""))
+          : ids.has(m.replyToMessageId ?? ""))),
   );
 }
 

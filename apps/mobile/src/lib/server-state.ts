@@ -393,7 +393,8 @@ export async function archiveThreadServerState(queryClient: QueryClient, threadI
   olderListRequests.get(queryClient)?.delete(JSON.stringify(queryKey));
   await queryClient.cancelQueries({ queryKey, exact: true });
   queryClient.setQueryData<ThreadListState>(serverStateKeys.threads(), (current) => {
-    const sameList = current?.listRevision === response.listRevision && current?.source === response.source;
+    const sameList =
+      current?.listRevision === response.listRevision && current?.source === response.source;
     return {
       ...(sameList ? current : {}),
       source: response.source,

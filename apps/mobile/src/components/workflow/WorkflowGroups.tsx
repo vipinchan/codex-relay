@@ -38,7 +38,12 @@ import {
   listBots,
 } from "@/lib/codex-relay-api";
 
-export function WorkflowGroups({ paired, term, collapsed = false, onToggleCollapse = () => {} }: {
+export function WorkflowGroups({
+  paired,
+  term,
+  collapsed = false,
+  onToggleCollapse = () => {},
+}: {
   paired: boolean;
   term: string;
   collapsed?: boolean;
@@ -94,92 +99,95 @@ export function WorkflowGroups({ paired, term, collapsed = false, onToggleCollap
           {botError(groups.error)}
         </Text>
       ) : null}
-      {!collapsed && (desktop ? (
-        <DesktopWorkflowTable
-          columns={[
-            { title: botText("群组名称", "Group"), weight: 1.7 },
-            { title: botText("工作区", "Workspace"), weight: 2.6 },
-            { title: botText("成员", "Members"), weight: 1.4 },
-            { title: botText("版本", "Version"), weight: 0.8 },
-          ]}
-          rows={rows.map((g) => ({
-            id: g.id,
-            cells: [
-              g.name,
-              g.workspacePath,
-              g.botIds
-                .map((id) => bots.data?.find((b) => b.id === id)?.name)
-                .filter(Boolean)
-                .join(" · ") || g.botIds.length + " BOT",
-              g.groupTemplate
-                ? "v" + g.groupTemplate.templateVersion
-                : botText("既有群聊", "Existing group"),
-            ],
-            onOpen: () =>
-              router.push({
-                pathname: "/bot-chat/[conversationId]",
-                params: { conversationId: g.id },
-              }),
-          }))}
-        />
-      ) : (
-        rows.map((g) => (
-          <Pressable
-            key={g.id}
-            accessibilityRole="button"
-            accessibilityLabel={g.name}
-            onPress={() =>
-              router.push({
-                pathname: "/bot-chat/[conversationId]",
-                params: { conversationId: g.id },
-              })
-            }
-            style={{
-              backgroundColor: theme.backgroundElement,
-              borderRadius: 14,
-              padding: 14,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-            }}
-          >
-            <View
+      {!collapsed &&
+        (desktop ? (
+          <DesktopWorkflowTable
+            columns={[
+              { title: botText("群组名称", "Group"), weight: 1.7 },
+              { title: botText("工作区", "Workspace"), weight: 2.6 },
+              { title: botText("成员", "Members"), weight: 1.4 },
+              { title: botText("版本", "Version"), weight: 0.8 },
+            ]}
+            rows={rows.map((g) => ({
+              id: g.id,
+              cells: [
+                g.name,
+                g.workspacePath,
+                g.botIds
+                  .map((id) => bots.data?.find((b) => b.id === id)?.name)
+                  .filter(Boolean)
+                  .join(" · ") || g.botIds.length + " BOT",
+                g.groupTemplate
+                  ? "v" + g.groupTemplate.templateVersion
+                  : botText("既有群聊", "Existing group"),
+              ],
+              onOpen: () =>
+                router.push({
+                  pathname: "/bot-chat/[conversationId]",
+                  params: { conversationId: g.id },
+                }),
+            }))}
+          />
+        ) : (
+          rows.map((g) => (
+            <Pressable
+              key={g.id}
+              accessibilityRole="button"
+              accessibilityLabel={g.name}
+              onPress={() =>
+                router.push({
+                  pathname: "/bot-chat/[conversationId]",
+                  params: { conversationId: g.id },
+                })
+              }
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
+                backgroundColor: theme.backgroundElement,
+                borderRadius: 14,
+                padding: 14,
+                flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: theme.backgroundSelected,
+                gap: 10,
               }}
             >
-              <Text style={{ color: theme.accent, fontWeight: "700", fontSize: 19 }}>#</Text>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600" }}>
-                {g.name}
-              </Text>
-              <Text numberOfLines={2} style={{ fontSize: 12, color: theme.textSecondary }}>
-                {botText("群组协作", "Group collaboration")} · {g.workspacePath}
-              </Text>
-              <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSecondary }}>
-                {[
-                  g.groupTemplate
-                    ? "v" + g.groupTemplate.templateVersion
-                    : botText("既有群聊", "Existing group"),
-                  ...g.botIds
-                    .map((id) => bots.data?.find((b) => b.id === id)?.name)
-                    .filter(Boolean),
-                ].join(" · ")}
-              </Text>
-            </View>
-            <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
-          </Pressable>
-        ))
-      ))}
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: theme.backgroundSelected,
+                }}
+              >
+                <Text style={{ color: theme.accent, fontWeight: "700", fontSize: 19 }}>#</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600" }}>
+                  {g.name}
+                </Text>
+                <Text numberOfLines={2} style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {botText("群组协作", "Group collaboration")} · {g.workspacePath}
+                </Text>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {[
+                    g.groupTemplate
+                      ? "v" + g.groupTemplate.templateVersion
+                      : botText("既有群聊", "Existing group"),
+                    ...g.botIds
+                      .map((id) => bots.data?.find((b) => b.id === id)?.name)
+                      .filter(Boolean),
+                  ].join(" · ")}
+                </Text>
+              </View>
+              <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
+            </Pressable>
+          ))
+        ))}
       {!collapsed && paired && !groups.isLoading && !groups.error && !rows.length ? (
         <WorkflowEmptyState>
-          {term ? botText("暂无匹配 Group 实例", "No matching Group instances") : botText("暂无 Group 实例", "No Group instances")}
+          {term
+            ? botText("暂无匹配 Group 实例", "No matching Group instances")
+            : botText("暂无 Group 实例", "No Group instances")}
         </WorkflowEmptyState>
       ) : null}
     </View>
@@ -237,72 +245,75 @@ export function WorkflowGroupTemplates({
           {botError(q.error)}
         </Text>
       ) : null}
-      {!collapsed && visible.map((t) => (
-        <Pressable
-          key={t.id}
-          accessibilityRole="button"
-          accessibilityLabel={t.name}
-          onPress={() =>
-            router.push({ pathname: "/workflow-group/template", params: { id: t.id } })
-          }
-          style={{
-            backgroundColor: theme.backgroundElement,
-            borderRadius: 14,
-            padding: 14,
-            gap: 10,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                justifyContent: "center",
-                alignItems: "center",
-                backgroundColor: theme.backgroundSelected,
-              }}
-            >
-              <Text style={{ color: theme.accent, fontSize: 19, fontWeight: "700" }}>#</Text>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600" }}>
-                {t.name}
+      {!collapsed &&
+        visible.map((t) => (
+          <Pressable
+            key={t.id}
+            accessibilityRole="button"
+            accessibilityLabel={t.name}
+            onPress={() =>
+              router.push({ pathname: "/workflow-group/template", params: { id: t.id } })
+            }
+            style={{
+              backgroundColor: theme.backgroundElement,
+              borderRadius: 14,
+              padding: 14,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  backgroundColor: theme.backgroundSelected,
+                }}
+              >
+                <Text style={{ color: theme.accent, fontSize: 19, fontWeight: "700" }}>#</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600" }}>
+                  {t.name}
+                </Text>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {t.publishedVersion ? "v" + t.publishedVersion + " · " : ""}Group ·{" "}
+                  {t.botIds.length} BOT
+                </Text>
+              </View>
+              <Text
+                style={{
+                  color: t.publishedVersion && !t.archivedAt ? theme.accent : theme.textSecondary,
+                  fontSize: 12,
+                  fontWeight: "600",
+                  paddingVertical: 4,
+                  paddingHorizontal: 8,
+                  borderRadius: 8,
+                  backgroundColor: theme.backgroundSelected,
+                }}
+              >
+                {t.archivedAt
+                  ? botText("已归档", "Archived")
+                  : t.publishedVersion
+                    ? botText("已发布", "Published")
+                    : botText("草稿", "Draft")}
               </Text>
-              <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSecondary }}>
-                {t.publishedVersion ? "v" + t.publishedVersion + " · " : ""}Group ·{" "}
-                {t.botIds.length} BOT
-              </Text>
+              <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
             </View>
-            <Text
-              style={{
-                color: t.publishedVersion && !t.archivedAt ? theme.accent : theme.textSecondary,
-                fontSize: 12,
-                fontWeight: "600",
-                paddingVertical: 4,
-                paddingHorizontal: 8,
-                borderRadius: 8,
-                backgroundColor: theme.backgroundSelected,
-              }}
-            >
-              {t.archivedAt
-                ? botText("已归档", "Archived")
-                : t.publishedVersion
-                  ? botText("已发布", "Published")
-                  : botText("草稿", "Draft")}
-            </Text>
-            <Icon name="chevronRight" size={16} tintColor={theme.textSecondary} />
-          </View>
-          {t.description ? (
-            <Text numberOfLines={2} style={{ fontSize: 12, color: theme.textSecondary }}>
-              {t.description}
-            </Text>
-          ) : null}
-        </Pressable>
-      ))}
+            {t.description ? (
+              <Text numberOfLines={2} style={{ fontSize: 12, color: theme.textSecondary }}>
+                {t.description}
+              </Text>
+            ) : null}
+          </Pressable>
+        ))}
       {!collapsed && paired && !q.isLoading && !q.error && !visible.length ? (
         <WorkflowEmptyState>
-          {term || filter !== "all" ? botText("暂无匹配 Group 模板", "No matching Group templates") : botText("暂无 Group 模板", "No Group templates")}
+          {term || filter !== "all"
+            ? botText("暂无匹配 Group 模板", "No matching Group templates")
+            : botText("暂无 Group 模板", "No Group templates")}
         </WorkflowEmptyState>
       ) : null}
     </View>
@@ -653,7 +664,10 @@ export function WorkflowGroupTemplateEditor({ id }: { id?: string }) {
             />
             <Text>{botText("群组目标与协作约定", "Group goal and collaboration rules")}</Text>
             <TextInput
-              accessibilityLabel={botText("群组目标与协作约定", "Group goal and collaboration rules")}
+              accessibilityLabel={botText(
+                "群组目标与协作约定",
+                "Group goal and collaboration rules",
+              )}
               editable={!busy && !archived}
               value={description}
               onChangeText={setDescription}
@@ -667,8 +681,17 @@ export function WorkflowGroupTemplateEditor({ id }: { id?: string }) {
                 backgroundColor: theme.backgroundElement,
               }}
             />
-            <View style={{ gap: 6, padding: 12, borderRadius: 8, backgroundColor: theme.backgroundElement }}>
-              <Text style={{ fontWeight: "600" }}>{botText("协作执行", "Collaboration execution")}</Text>
+            <View
+              style={{
+                gap: 6,
+                padding: 12,
+                borderRadius: 8,
+                backgroundColor: theme.backgroundElement,
+              }}
+            >
+              <Text style={{ fontWeight: "600" }}>
+                {botText("协作执行", "Collaboration execution")}
+              </Text>
               <Text style={{ color: theme.textSecondary }}>
                 {botText(
                   "用户驱动：默认回复 / @指定成员 / @全部成员。成员按顺序执行，不自动轮转，不设置 Pipeline 阶段门禁。",

@@ -11,10 +11,7 @@ import { Fonts, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { hapticLightImpact, hapticMediumImpact, hapticSelection } from "@/lib/haptics";
 
-import {
-  powerSelectionLabel,
-  type PowerSelection,
-} from "./model-picker-options";
+import { powerSelectionLabel, type PowerSelection } from "./model-picker-options";
 import { powerHapticKind, type PowerHapticKind } from "./power-selector-geometry";
 import { FastToggle } from "./FastToggle";
 import { PowerTrack } from "./PowerTrack";
@@ -43,7 +40,10 @@ export function PowerSelector({
   );
   const [previewIndex, setPreviewIndex] = useState<number>();
   const displayedSelection = previewIndex === undefined ? selected : selections[previewIndex];
-  const selectedLabel = modelPickerLabel(displayedSelection ? powerSelectionLabel(displayedSelection) : "Custom", isChineseAppLocale);
+  const selectedLabel = modelPickerLabel(
+    displayedSelection ? powerSelectionLabel(displayedSelection) : "Custom",
+    isChineseAppLocale,
+  );
   const accessibilityValueLabel = displayedSelection
     ? `${displayedSelection.modelLabel} ${selectedLabel}`
     : selectedLabel;
@@ -87,7 +87,10 @@ export function PowerSelector({
       >
         <View style={styles.headingRow}>
           <Pressable
-            accessibilityHint={appText("显示模型、推理强度和回复速度设置", "Shows model, reasoning, and speed controls")}
+            accessibilityHint={appText(
+              "显示模型、推理强度和回复速度设置",
+              "Shows model, reasoning, and speed controls",
+            )}
             accessibilityLabel={appText("高级设置", "Advanced")}
             accessibilityRole="button"
             onPress={() => {
@@ -115,7 +118,10 @@ export function PowerSelector({
       </View>
 
       <Pressable
-        accessibilityHint={appText("显示模型、推理强度和回复速度设置", "Shows model, reasoning, and speed controls")}
+        accessibilityHint={appText(
+          "显示模型、推理强度和回复速度设置",
+          "Shows model, reasoning, and speed controls",
+        )}
         accessibilityLabel={`${accessibilityValueLabel}, ${appText("高级选项", "Advanced options")}`}
         accessibilityRole="button"
         onPress={() => {

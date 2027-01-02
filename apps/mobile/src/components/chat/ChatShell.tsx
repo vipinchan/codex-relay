@@ -113,7 +113,11 @@ export function ChatShell({
   onRetryMessages?: () => void;
   onOpenMarkdownAttachment?: (target: WorkspaceMarkdownPreviewTarget) => void;
   onRefreshUsageStatus?: () => Promise<void> | void;
-  onSubmitInputRequest?: (request: PendingInputRequest, answers: string[][], kinds?: InputAnswerKind[]) => Promise<boolean>;
+  onSubmitInputRequest?: (
+    request: PendingInputRequest,
+    answers: string[][],
+    kinds?: InputAnswerKind[],
+  ) => Promise<boolean>;
   onRemoveQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onRestoreQueuedPrompt?: (item: QueuedComposerPrompt) => void;
   onSend: () => void;

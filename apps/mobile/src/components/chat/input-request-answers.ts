@@ -34,7 +34,7 @@ export function inputRequestQuestions(value: unknown): InputRequestQuestion[] {
       {
         id: question.id,
         question: question.question,
-        ...(typeof question.context === "string" ? {context:question.context} : {}),
+        ...(typeof question.context === "string" ? { context: question.context } : {}),
         ...(typeof question.header === "string" ? { header: question.header } : {}),
         ...(question.mode === "single" || question.mode === "multi" || question.mode === "text"
           ? { mode: question.mode }
@@ -56,22 +56,45 @@ export function inputRequestAnswers(
 }
 
 // Navigate a single request sequentially; send the complete answer set only on its last step.
-export function inputRequestStep(questions: InputRequestQuestion[], answers: ReadonlyMap<string, readonly string[]>, index:number) {
-  const last=index===questions.length-1;
-  const canAdvance=!!questions[index]&&!!inputRequestAnswers(last?questions:questions.slice(0,index+1),answers);
-  return {last,canAdvance};
+export function inputRequestStep(
+  questions: InputRequestQuestion[],
+  answers: ReadonlyMap<string, readonly string[]>,
+  index: number,
+) {
+  const last = index === questions.length - 1;
+  const canAdvance =
+    !!questions[index] &&
+    !!inputRequestAnswers(last ? questions : questions.slice(0, index + 1), answers);
+  return { last, canAdvance };
 }
 
-
-export function inputRequestAnswerKinds(questions:InputRequestQuestion[],drafts:ReadonlyMap<string,{picks:string[];text:string}>):InputAnswerKind[]{
-  return questions.map(q=>q.mode==="text"?"text":drafts.get(q.id)?.text.trim()?"clarification":"choice");
+export function inputRequestAnswerKinds(
+  questions: InputRequestQuestion[],
+  drafts: ReadonlyMap<string, { picks: string[]; text: string }>,
+): InputAnswerKind[] {
+  return questions.map((q) =>
+    q.mode === "text" ? "text" : drafts.get(q.id)?.text.trim() ? "clarification" : "choice",
+  );
 }
 
-export function inputRequestResolutionLabel(kinds:unknown,summary:string,decision:string,zh:boolean){
-  if(decision==="cancel" || decision==="deny") return zh?"已跳过":"Skipped";
-  const values=Array.isArray(kinds)?kinds:[];
-  const prefix=values.includes("clarification")?(zh?"已补充/追问":"Follow-up"):
-    values.length>0 && values.every(k=>k==="choice")?(zh?"已选择":"Selected"):
-    zh?"已回复":"Responded";
-  return summary?prefix+(zh?"：":": ")+summary:prefix;
+export function inputRequestResolutionLabel(
+  kinds: unknown,
+  summary: string,
+  decision: string,
+  zh: boolean,
+) {
+  if (decision === "cancel" || decision === "deny") return zh ? "已跳过" : "Skipped";
+  const values = Array.isArray(kinds) ? kinds : [];
+  const prefix = values.includes("clarification")
+    ? zh
+      ? "已补充/追问"
+      : "Follow-up"
+    : values.length > 0 && values.every((k) => k === "choice")
+      ? zh
+        ? "已选择"
+        : "Selected"
+      : zh
+        ? "已回复"
+        : "Responded";
+  return summary ? prefix + (zh ? "：" : ": ") + summary : prefix;
 }

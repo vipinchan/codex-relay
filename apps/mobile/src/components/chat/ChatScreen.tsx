@@ -2068,12 +2068,18 @@ export function ChatScreen({ embedded = false, initialPairingUrl }: ChatScreenPr
     void sendPrompt(context, "plan");
   }
 
-  async function submitInputRequest(request: PendingInputRequest, answerGroups: string[][], answerKinds?: InputAnswerKind[]) {
+  async function submitInputRequest(
+    request: PendingInputRequest,
+    answerGroups: string[][],
+    answerKinds?: InputAnswerKind[],
+  ) {
     hapticLightImpact();
     try {
       await resolveApproval(request.id, {
         answers: answerGroups.map((group) => group[0] ?? ""),
-        ...(request.questions.some((question) => question.mode) ? { answerGroups, answerKinds } : {}),
+        ...(request.questions.some((question) => question.mode)
+          ? { answerGroups, answerKinds }
+          : {}),
         decision: "approve",
       });
       removePendingInputRequestState(queryClient, request.threadId, request.id);

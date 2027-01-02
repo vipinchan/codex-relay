@@ -63,13 +63,14 @@ vi.mock("@tanstack/react-query", () => ({
     queryKey[0] === "workflow-protocol"
       ? { data: { workflowProtocol: state.protocol }, refetch: vi.fn() }
       : queryKey[0] === "session-bindings"
-      ? (state.bindingsEnabled = !!enabled, { data: state.bindings, error: state.bindingError, refetch: vi.fn() })
-      : {
-          data: state.data,
-          error: state.queryError,
-          isFetching: state.fetching,
-          refetch: state.refresh,
-        },
+        ? ((state.bindingsEnabled = !!enabled),
+          { data: state.bindings, error: state.bindingError, refetch: vi.fn() })
+        : {
+            data: state.data,
+            error: state.queryError,
+            isFetching: state.fetching,
+            refetch: state.refresh,
+          },
   useMutation: ({
     mutationFn,
     mutationKey,
@@ -231,7 +232,20 @@ describe("conversation list paging interaction", () => {
 });
 
 it("lists only free sessions by default and removes duplicated source filters", () => {
-  state.bindings = [{ threadId: "managed", conversationId: "c1", botId: "b", botName: "Managed BOT", kind: "direct", origin: "bot", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", state: "idle", workspacePath: "/workspace/project" }];
+  state.bindings = [
+    {
+      threadId: "managed",
+      conversationId: "c1",
+      botId: "b",
+      botName: "Managed BOT",
+      kind: "direct",
+      origin: "bot",
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+      state: "idle",
+      workspacePath: "/workspace/project",
+    },
+  ];
   const markup = renderToStaticMarkup(<ConversationsHome />);
   expect(JSON.stringify(state.list?.sections)).not.toContain("managed");
   expect(JSON.stringify(state.list?.sections)).toContain("recent");

@@ -9,10 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/themed-text";
 import { AppBottomSheet, SheetActionRow } from "@/components/ui/bottom-sheet";
-import {
-  type AppIconName,
-  Icon,
-} from "@/components/ui/icon";
+import { type AppIconName, Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Fonts, Spacing } from "@/constants/theme";
 import { hapticSelection } from "@/lib/haptics";
@@ -122,14 +119,18 @@ export function WorkspacePreviewSurface({
   const storedActivePreviewTab = useSelector(() =>
     workspacePreviewStore$.activeTabByWorkspacePath[workspaceKey].get(),
   );
-  const [boundTabs, setBoundTabs] = useState<WorkspacePreviewTab[]>(() => readOnlyPreviewTabs(DEFAULT_WORKSPACE_PREVIEW_TABS));
+  const [boundTabs, setBoundTabs] = useState<WorkspacePreviewTab[]>(() =>
+    readOnlyPreviewTabs(DEFAULT_WORKSPACE_PREVIEW_TABS),
+  );
   const [boundActive, setBoundActive] = useState<WorkspacePreviewTab>("files");
   const previewTabs = readOnly ? boundTabs : storedPreviewTabs;
   const activePreviewTab = readOnly ? boundActive : storedActivePreviewTab;
-  const addableTabs = readOnly ? readOnlyPreviewTabs(availableTabs(previewTabs)) : availableTabs(previewTabs);
+  const addableTabs = readOnly
+    ? readOnlyPreviewTabs(availableTabs(previewTabs))
+    : availableTabs(previewTabs);
   useEffect(() => {
     if (readOnly && markdownPreviewTarget?.path) {
-      setBoundTabs((tabs) => tabs.includes("markdown") ? tabs : [...tabs, "markdown"]);
+      setBoundTabs((tabs) => (tabs.includes("markdown") ? tabs : [...tabs, "markdown"]));
       setBoundActive("markdown");
     }
   }, [readOnly, markdownPreviewTarget?.path]);
@@ -158,7 +159,11 @@ export function WorkspacePreviewSurface({
   }, [previewTabs]);
 
   useEffect(() => {
-    if (readOnly || !webPreviewTarget?.url || lastAutoAddedPreviewUrlRef.current === webPreviewTarget.url) {
+    if (
+      readOnly ||
+      !webPreviewTarget?.url ||
+      lastAutoAddedPreviewUrlRef.current === webPreviewTarget.url
+    ) {
       return;
     }
 
@@ -205,7 +210,7 @@ export function WorkspacePreviewSurface({
     hapticSelection();
     if (readOnly) {
       if (!readOnlyPreviewTabs([nextTab]).length) return;
-      setBoundTabs((current) => current.includes(nextTab) ? current : [...current, nextTab]);
+      setBoundTabs((current) => (current.includes(nextTab) ? current : [...current, nextTab]));
       setBoundActive(nextTab);
     } else addWorkspacePreviewTab(workspacePath, nextTab);
     setAddTabSheetOpen(false);
@@ -302,50 +307,54 @@ export function WorkspacePreviewSurface({
             <View style={styles.emptyState}>
               <ThemedText type="smallBold">No preview tabs</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {readOnly ? "查看 Git、文件和 Markdown（只读）" : "Add Git, Files, Markdown, Web, or SSH to this workspace preview."}
+                {readOnly
+                  ? "查看 Git、文件和 Markdown（只读）"
+                  : "Add Git, Files, Markdown, Web, or SSH to this workspace preview."}
               </ThemedText>
             </View>
           </View>
         ) : (
-          mountedTabs.filter((tab) => !readOnly || readOnlyPreviewTabs([tab]).length > 0).map((tab) => (
-            <Animated.View
-              key={tab}
-              entering={workspacePreviewTabEnterTransition}
-              exiting={workspacePreviewTabExitTransition}
-              layout={workspacePreviewTabLayoutTransition}
-              pointerEvents={tab === activeTab ? "auto" : "none"}
-              style={[styles.tabContentPage, tab !== activeTab && styles.tabContentPageInactive]}
-            >
-              {tab === "git" ? (
-                <GitWorkspacePreviewTab
-                  readOnly={readOnly}
-                  isRunning={isRunning}
-                  isLoadingChanges={isLoadingChanges}
-                  workspaceChanges={workspaceChanges}
-                  workspaceChangesError={workspaceChangesError}
-                  onCheckoutBranch={onCheckoutBranch}
-                  onCommitPush={onCommitPush}
-                  onCreatePullRequest={onCreatePullRequest}
-                  onRefreshChanges={onRefreshChanges}
-                />
-              ) : tab === "files" ? (
-                <FileWorkspacePreviewTab workspacePath={workspacePath} readOnly={readOnly} />
-              ) : tab === "markdown" ? (
-                <MarkdownWorkspacePreviewTab
-                  target={markdownPreviewTarget}
-                  workspacePath={workspacePath}
-                />
-              ) : tab === "web" ? (
-                <WebWorkspacePreviewTab
-                  serverUrl={serverUrl}
-                  workspacePath={workspacePath}
-                  webPreviewTarget={webPreviewTarget}
-                />
-              ) : (
-                <WorkspaceSshTerminalTab workspacePath={workspacePath} />
-              )}
-            </Animated.View>
-          ))
+          mountedTabs
+            .filter((tab) => !readOnly || readOnlyPreviewTabs([tab]).length > 0)
+            .map((tab) => (
+              <Animated.View
+                key={tab}
+                entering={workspacePreviewTabEnterTransition}
+                exiting={workspacePreviewTabExitTransition}
+                layout={workspacePreviewTabLayoutTransition}
+                pointerEvents={tab === activeTab ? "auto" : "none"}
+                style={[styles.tabContentPage, tab !== activeTab && styles.tabContentPageInactive]}
+              >
+                {tab === "git" ? (
+                  <GitWorkspacePreviewTab
+                    readOnly={readOnly}
+                    isRunning={isRunning}
+                    isLoadingChanges={isLoadingChanges}
+                    workspaceChanges={workspaceChanges}
+                    workspaceChangesError={workspaceChangesError}
+                    onCheckoutBranch={onCheckoutBranch}
+                    onCommitPush={onCommitPush}
+                    onCreatePullRequest={onCreatePullRequest}
+                    onRefreshChanges={onRefreshChanges}
+                  />
+                ) : tab === "files" ? (
+                  <FileWorkspacePreviewTab workspacePath={workspacePath} readOnly={readOnly} />
+                ) : tab === "markdown" ? (
+                  <MarkdownWorkspacePreviewTab
+                    target={markdownPreviewTarget}
+                    workspacePath={workspacePath}
+                  />
+                ) : tab === "web" ? (
+                  <WebWorkspacePreviewTab
+                    serverUrl={serverUrl}
+                    workspacePath={workspacePath}
+                    webPreviewTarget={webPreviewTarget}
+                  />
+                ) : (
+                  <WorkspaceSshTerminalTab workspacePath={workspacePath} />
+                )}
+              </Animated.View>
+            ))
         )}
       </View>
       <AppBottomSheet

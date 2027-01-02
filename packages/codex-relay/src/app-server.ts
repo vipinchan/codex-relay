@@ -415,11 +415,13 @@ export class CodexAppServerClient {
       // it. Enrich only the bounded page, metadata-only and with bounded concurrency.
       for (let index = 0; index < data.length; index += 8) {
         const batch = data.slice(index, index + 8);
-        const enriched = await Promise.all(batch.map(async (thread) => {
-          if (thread.threadSource != null) return thread;
-          const detail = await this.readThread(thread.id, { includeTurns: false });
-          return { ...thread, threadSource: detail.threadSource ?? null };
-        }));
+        const enriched = await Promise.all(
+          batch.map(async (thread) => {
+            if (thread.threadSource != null) return thread;
+            const detail = await this.readThread(thread.id, { includeTurns: false });
+            return { ...thread, threadSource: detail.threadSource ?? null };
+          }),
+        );
         data.splice(index, enriched.length, ...enriched);
       }
     }
@@ -460,10 +462,12 @@ export class CodexAppServerClient {
   }
 
   async listLocalInstalledPlugins() {
-    return mapLocalInstalledPlugins(await this.request<unknown>("plugin/list", {
-      marketplaceKinds: ["local"],
-      forceRefetch: false,
-    }));
+    return mapLocalInstalledPlugins(
+      await this.request<unknown>("plugin/list", {
+        marketplaceKinds: ["local"],
+        forceRefetch: false,
+      }),
+    );
   }
 
   async readRateLimits() {

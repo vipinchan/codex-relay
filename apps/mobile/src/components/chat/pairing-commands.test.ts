@@ -18,8 +18,6 @@ describe("pairing commands", () => {
   });
 
   it("falls back to the default command for an invalid server URL", () => {
-    expect(approvalCommand("ABCD-1234", "not a URL")).toBe(
-      "codex-relay approve ABCD-1234",
-    );
+    expect(approvalCommand("ABCD-1234", "not a URL")).toBe("codex-relay approve ABCD-1234");
   });
 });

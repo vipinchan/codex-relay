@@ -57,8 +57,14 @@ export function WorkspaceCodeWebView({
   return (
     <div style={surface} aria-label={appText("文件源码", "File source")}>
       {lineNumbers ? (
-        <pre aria-hidden="true" style={{ ...codeStyle, color: theme.textSecondary, userSelect: "none" }}>
-          {value.split("\n").map((_, index) => index + 1).join("\n")}
+        <pre
+          aria-hidden="true"
+          style={{ ...codeStyle, color: theme.textSecondary, userSelect: "none" }}
+        >
+          {value
+            .split("\n")
+            .map((_, index) => index + 1)
+            .join("\n")}
         </pre>
       ) : null}
       <pre style={{ ...codeStyle, flex: 1, overflowX: "auto" }}>{value}</pre>

@@ -11,7 +11,12 @@ import { useDesktopNavigation } from "./desktop-navigation-context";
 import { desktopShellTopPadding, desktopSidebarWidth } from "./workspace-layout";
 
 /** One native window-safe desktop frame for all four primary tabs. */
-export function DesktopWorkspaceShell({ sidebar, actions, resizeHandle, children }: {
+export function DesktopWorkspaceShell({
+  sidebar,
+  actions,
+  resizeHandle,
+  children,
+}: {
   sidebar: (collapsed: boolean) => ReactNode;
   actions?: ReactNode;
   resizeHandle?: ReactNode;
@@ -23,24 +28,61 @@ export function DesktopWorkspaceShell({ sidebar, actions, resizeHandle, children
   if (!desktop) return <>{children}</>;
   const collapsed = desktop.sidebarCollapsed;
   return (
-    <SafeAreaView edges={["top","left","right"]} style={[styles.shell, { paddingTop: desktopShellTopPadding(insets.top) }]}>
-      <View style={[styles.sidebar, { width: desktopSidebarWidth(collapsed, desktop.sidebarWidth) }]}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[styles.shell, { paddingTop: desktopShellTopPadding(insets.top) }]}
+    >
+      <View
+        style={[styles.sidebar, { width: desktopSidebarWidth(collapsed, desktop.sidebarWidth) }]}
+      >
         <View style={styles.header}>
-          {!collapsed && <Text numberOfLines={1} style={styles.brand}>Codex Relay</Text>}
+          {!collapsed && (
+            <Text numberOfLines={1} style={styles.brand}>
+              Codex Relay
+            </Text>
+          )}
           {!collapsed && actions}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={collapsed ? (zh ? "展开侧栏" : "Expand sidebar") : (zh ? "折叠侧栏" : "Collapse sidebar")}
+            accessibilityLabel={
+              collapsed
+                ? zh
+                  ? "展开侧栏"
+                  : "Expand sidebar"
+                : zh
+                  ? "折叠侧栏"
+                  : "Collapse sidebar"
+            }
             onPress={desktop.toggleSidebar}
-            style={styles.iconButton}>
-            <Icon name={collapsed ? "sidebarShow" : "sidebarHide"} size={18} tintColor={theme.textSecondary} />
+            style={styles.iconButton}
+          >
+            <Icon
+              name={collapsed ? "sidebarShow" : "sidebarHide"}
+              size={18}
+              tintColor={theme.textSecondary}
+            />
           </Pressable>
         </View>
         <View style={styles.body}>{sidebar(collapsed)}</View>
-        <DesktopNavigationRail activeTab={desktop.activeTab} onSelectTab={desktop.onSelectTab} layout={collapsed ? "rail" : "footer"} embedded />
+        <DesktopNavigationRail
+          activeTab={desktop.activeTab}
+          onSelectTab={desktop.onSelectTab}
+          layout={collapsed ? "rail" : "footer"}
+          embedded
+        />
       </View>
       {!collapsed && resizeHandle ? (
-        <View style={{ position: "absolute", left: desktopSidebarWidth(false, desktop.sidebarWidth) - 5, top: 0, bottom: 0, zIndex: 10 }}>{resizeHandle}</View>
+        <View
+          style={{
+            position: "absolute",
+            left: desktopSidebarWidth(false, desktop.sidebarWidth) - 5,
+            top: 0,
+            bottom: 0,
+            zIndex: 10,
+          }}
+        >
+          {resizeHandle}
+        </View>
       ) : null}
       <View style={styles.main}>{children}</View>
     </SafeAreaView>
@@ -49,7 +91,12 @@ export function DesktopWorkspaceShell({ sidebar, actions, resizeHandle, children
 
 const styles = StyleSheet.create((theme) => ({
   shell: { flex: 1, flexDirection: "row", backgroundColor: theme.background },
-  sidebar: { backgroundColor: theme.backgroundAlt, borderRightColor: theme.borderSubtle, borderRightWidth: StyleSheet.hairlineWidth, minHeight: 0 },
+  sidebar: {
+    backgroundColor: theme.backgroundAlt,
+    borderRightColor: theme.borderSubtle,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    minHeight: 0,
+  },
   header: { flexDirection: "row", alignItems: "center", padding: 10, gap: 5 },
   brand: { fontWeight: "700", fontSize: 15, flex: 1, minWidth: 0 },
   iconButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },

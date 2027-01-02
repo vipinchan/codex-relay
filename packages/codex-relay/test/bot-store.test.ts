@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 
 import { createBotStore } from "../src/bot-store.js";
 import { createBotRuntime } from "../src/bot-runtime.js";
-import type { CodexAppServerClient, AppServerRequest, AppServerNotification } from "../src/app-server.js";
+import type {
+  CodexAppServerClient,
+  AppServerRequest,
+  AppServerNotification,
+} from "../src/app-server.js";
 
 describe("BOT storage", () => {
   it("preserves the actual message and thread history through archive/restore and refuses running work", async () => {
@@ -51,35 +55,110 @@ describe("BOT storage", () => {
   });
 
   it("persists native BOT text before a question and subsequent explanation after it without duplicating the final aggregate", async () => {
-    const store=await createBotStore(":memory:");
-    const bot=await store.createBot({name:"A",color:"#112233",instructions:"",runtimeMode:"default"});
-    const chat=await store.createConversation({kind:"direct",botId:bot.id,workspacePath:"/tmp"});
-    const sent=await store.appendUserWithReplies({conversationId:chat.id,content:"Review",requestId:"timeline",botIds:[bot.id]});
-    let notify!: (n: AppServerNotification)=>void;
-    let ready=false, done=false;
-    const server={
-      onRequest(){return ()=>{};},
-      onNotification(handler:(n:AppServerNotification)=>void){notify=handler;return ()=>{};},
-      async startThread(){return {id:"t"};},
-      async startTurn(){ready=true;return {id:"turn",status:"inProgress",items:[]};},
-      async readThread(){return {turns:[{id:"turn",status:done?"completed":"inProgress",items:done?[{id:"a",type:"agentMessage",text:"Before question"},{id:"b",type:"agentMessage",text:"Detailed criteria"}]:[]}]};}
+    const store = await createBotStore(":memory:");
+    const bot = await store.createBot({
+      name: "A",
+      color: "#112233",
+      instructions: "",
+      runtimeMode: "default",
+    });
+    const chat = await store.createConversation({
+      kind: "direct",
+      botId: bot.id,
+      workspacePath: "/tmp",
+    });
+    const sent = await store.appendUserWithReplies({
+      conversationId: chat.id,
+      content: "Review",
+      requestId: "timeline",
+      botIds: [bot.id],
+    });
+    let notify!: (n: AppServerNotification) => void;
+    let ready = false,
+      done = false;
+    const server = {
+      onRequest() {
+        return () => {};
+      },
+      onNotification(handler: (n: AppServerNotification) => void) {
+        notify = handler;
+        return () => {};
+      },
+      async startThread() {
+        return { id: "t" };
+      },
+      async startTurn() {
+        ready = true;
+        return { id: "turn", status: "inProgress", items: [] };
+      },
+      async readThread() {
+        return {
+          turns: [
+            {
+              id: "turn",
+              status: done ? "completed" : "inProgress",
+              items: done
+                ? [
+                    { id: "a", type: "agentMessage", text: "Before question" },
+                    { id: "b", type: "agentMessage", text: "Detailed criteria" },
+                  ]
+                : [],
+            },
+          ],
+        };
+      },
     } as unknown as CodexAppServerClient;
-    const runtime=createBotRuntime(Promise.resolve(store),server);
-    runtime.schedule(chat,bot,sent.message,sent.replies[0]!);
-    await waitFor(async()=>ready);
-    notify({method:"item/agentMessage/delta",params:{threadId:"t",turnId:"turn",itemId:"a",delta:"Before "}});
-    await waitFor(async()=> (await store.listMessages(chat.id)).messages.some(m=>m.content==="Before "));
-    notify({method:"item/completed",params:{threadId:"t",turnId:"turn",item:{id:"a",type:"agentMessage",text:"Before question"}}});
-    await runtime.flushBeforeApproval("t","turn");
-    const question=await store.appendMessage({conversationId:chat.id,sender:"status",botId:bot.id,replyToMessageId:sent.message.id,content:"Question"});
-    notify({method:"item/completed",params:{threadId:"t",turnId:"turn",item:{id:"b",type:"agentMessage",text:"Detailed criteria"}}});
-    done=true;
-    await waitFor(async()=> (await store.getMessage(sent.replies[0]!.id))?.status==="completed");
-    const messages=(await store.listMessages(chat.id)).messages.reverse();
-    expect(messages.filter(m=>m.runtime?.timelineParentId).map(m=>m.content)).toEqual(["Before question","Detailed criteria"]);
-    expect(messages.find(m=>m.content==="Before question")!.seq).toBeLessThan(question.seq);
-    expect(messages.find(m=>m.content==="Detailed criteria")!.seq).toBeGreaterThan(question.seq);
-    expect(await store.getMessage(sent.replies[0]!.id)).toMatchObject({content:"Before question\n\nDetailed criteria",runtime:{timelineProjected:true}});
+    const runtime = createBotRuntime(Promise.resolve(store), server);
+    runtime.schedule(chat, bot, sent.message, sent.replies[0]!);
+    await waitFor(async () => ready);
+    notify({
+      method: "item/agentMessage/delta",
+      params: { threadId: "t", turnId: "turn", itemId: "a", delta: "Before " },
+    });
+    await waitFor(async () =>
+      (await store.listMessages(chat.id)).messages.some((m) => m.content === "Before "),
+    );
+    notify({
+      method: "item/completed",
+      params: {
+        threadId: "t",
+        turnId: "turn",
+        item: { id: "a", type: "agentMessage", text: "Before question" },
+      },
+    });
+    await runtime.flushBeforeApproval("t", "turn");
+    const question = await store.appendMessage({
+      conversationId: chat.id,
+      sender: "status",
+      botId: bot.id,
+      replyToMessageId: sent.message.id,
+      content: "Question",
+    });
+    notify({
+      method: "item/completed",
+      params: {
+        threadId: "t",
+        turnId: "turn",
+        item: { id: "b", type: "agentMessage", text: "Detailed criteria" },
+      },
+    });
+    done = true;
+    await waitFor(
+      async () => (await store.getMessage(sent.replies[0]!.id))?.status === "completed",
+    );
+    const messages = (await store.listMessages(chat.id)).messages.reverse();
+    expect(messages.filter((m) => m.runtime?.timelineParentId).map((m) => m.content)).toEqual([
+      "Before question",
+      "Detailed criteria",
+    ]);
+    expect(messages.find((m) => m.content === "Before question")!.seq).toBeLessThan(question.seq);
+    expect(messages.find((m) => m.content === "Detailed criteria")!.seq).toBeGreaterThan(
+      question.seq,
+    );
+    expect(await store.getMessage(sent.replies[0]!.id)).toMatchObject({
+      content: "Before question\n\nDetailed criteria",
+      runtime: { timelineProjected: true },
+    });
   });
 
   it("serializes archive with new group references and message reservation", async () => {

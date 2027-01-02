@@ -131,7 +131,11 @@ export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; import
     normalizedStages.every(
       (s, i) =>
         !s.fanout ||
-        workflowManifestOptions(normalizedStages,i).some(option=>option.sourceStageIndex===s.fanout!.sourceStageIndex && option.manifestPath===s.fanout!.manifestPath),
+        workflowManifestOptions(normalizedStages, i).some(
+          (option) =>
+            option.sourceStageIndex === s.fanout!.sourceStageIndex &&
+            option.manifestPath === s.fanout!.manifestPath,
+        ),
     ) &&
     normalizedStages.every((s) =>
       (s.executorKind ?? "agent") === "agent"
@@ -308,7 +312,9 @@ export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; import
                       {[
                         bots.data?.find((b) => b.id === stage.botId)?.name,
                         stage.executorKind ?? "agent",
-                        stage.interactionMode === "collaborative" ? botText("协作执行","Collaborative") : undefined,
+                        stage.interactionMode === "collaborative"
+                          ? botText("协作执行", "Collaborative")
+                          : undefined,
                         stage.requireApproval
                           ? botText("人工门禁", "Human gate")
                           : botText("自动门禁", "Automatic gate"),
@@ -573,7 +579,9 @@ export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; import
                           {[
                             bots.data?.find((b) => b.id === stage.botId)?.name,
                             stage.executorKind ?? "agent",
-                            stage.interactionMode === "collaborative" ? botText("协作执行","Collaborative") : undefined,
+                            stage.interactionMode === "collaborative"
+                              ? botText("协作执行", "Collaborative")
+                              : undefined,
                             stage.requireApproval
                               ? botText("人工门禁", "Human gate")
                               : botText("自动门禁", "Automatic gate"),
@@ -728,14 +736,34 @@ export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; import
                 </>
               ) : null}
               {(stage.executorKind ?? "agent") === "agent" && !stage.fanout ? (
-                <View style={{gap:8}}>
-                  <Text style={styles.label}>{botText("人机协作方式","Collaboration mode")}</Text>
-                  <BotRow disabled={busy || archived} title={(stage.interactionMode !== "collaborative" ? "✓ " : "") + botText("自动执行","Automatic")}
-                    subtitle={botText("任务完成后自动进入门禁","Enter gates when the turn completes")}
-                    onPress={()=>patch(index,{interactionMode:undefined})}/>
-                  <BotRow disabled={busy || archived || !!stage.fanout} title={(stage.interactionMode === "collaborative" ? "✓ " : "") + botText("协作执行","Collaborative")}
-                    subtitle={botText("多轮对话和补充资料，明确提交后验收","Discuss across turns, submit explicitly for review")}
-                    onPress={()=>patch(index,{interactionMode:"collaborative",fanout:undefined})}/>
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.label}>{botText("人机协作方式", "Collaboration mode")}</Text>
+                  <BotRow
+                    disabled={busy || archived}
+                    title={
+                      (stage.interactionMode !== "collaborative" ? "✓ " : "") +
+                      botText("自动执行", "Automatic")
+                    }
+                    subtitle={botText(
+                      "任务完成后自动进入门禁",
+                      "Enter gates when the turn completes",
+                    )}
+                    onPress={() => patch(index, { interactionMode: undefined })}
+                  />
+                  <BotRow
+                    disabled={busy || archived || !!stage.fanout}
+                    title={
+                      (stage.interactionMode === "collaborative" ? "✓ " : "") +
+                      botText("协作执行", "Collaborative")
+                    }
+                    subtitle={botText(
+                      "多轮对话和补充资料，明确提交后验收",
+                      "Discuss across turns, submit explicitly for review",
+                    )}
+                    onPress={() =>
+                      patch(index, { interactionMode: "collaborative", fanout: undefined })
+                    }
+                  />
                 </View>
               ) : null}
               {(stage.executorKind ?? "agent") === "agent" && stage.botId ? (
@@ -883,40 +911,95 @@ export function WorkflowTemplateEditor({ id, importOpen }: { id?: string; import
                   ) : null}
                 </View>
               ) : null}
-              {(stage.executorKind ?? "agent") === "agent" && index > 0 ? (() => {
-                const options = workflowManifestOptions(normalizedStages,index);
-                const mode = stage.fanout ? stage.fanout.sessionMode === "shared" ? "shared" : "independent" : "single";
-                return <View style={{gap:8}}>
-                  <Text style={styles.label}>{botText("执行模式","Execution mode")}</Text>
-                  {([
-                    ["single","单任务","Single task"],
-                    ["shared","共用会话子任务","Shared-session tasks"],
-                    ["independent","独立会话并行子任务","Independent parallel tasks"],
-                  ] as const).map(([value,zh,en])=><BotRow key={value}
-                    title={(mode===value?"✓ ":"")+botText(zh,en)}
-                    disabled={archived||busy||(value!=="single"&&!options.length)}
-                    onPress={()=>patch(index,{fanout:workflowTaskModeConfig(value,options,stage.fanout),...(value!=="single"?{interactionMode:undefined,requireApproval:true}:{})})}
-                  />)}
-                  {stage.fanout ? <>
-                    <Text style={styles.label}>{botText("任务清单来源","Task manifest")}</Text>
-                    {options.map(({label,sourceStageIndex,manifestPath})=><BotRow
-                      key={sourceStageIndex+":"+manifestPath}
-                      disabled={archived||busy}
-                      title={(stage.fanout?.sourceStageIndex===sourceStageIndex&&stage.fanout.manifestPath===manifestPath?"✓ ":"")+label}
-                      onPress={()=>patch(index,{fanout:{...stage.fanout!,sourceStageIndex,manifestPath}})}
-                    />)}
-                    {!options.length ? <Text style={{color:theme.danger}}>{botText("请在前序阶段声明 JSON 任务清单","Declare a JSON task manifest in an earlier stage")}</Text>:null}
-                    {mode==="independent" ? <>
-                      <Text>{botText("最大并发任务数（1–4）","Maximum parallel tasks (1–4)")}</Text>
-                      <TextInput keyboardType="numeric" editable={!archived&&!busy}
-                        value={String(stage.fanout.concurrencyLimit)}
-                        onChangeText={text=>patch(index,{fanout:{...stage.fanout!,concurrencyLimit:Number(text)}})}
-                        style={[styles.input,{color:theme.text,backgroundColor:theme.background}]}
-                      />
-                    </>:null}
-                  </>:null}
-                </View>;
-              })() : null}
+              {(stage.executorKind ?? "agent") === "agent" && index > 0
+                ? (() => {
+                    const options = workflowManifestOptions(normalizedStages, index);
+                    const mode = stage.fanout
+                      ? stage.fanout.sessionMode === "shared"
+                        ? "shared"
+                        : "independent"
+                      : "single";
+                    return (
+                      <View style={{ gap: 8 }}>
+                        <Text style={styles.label}>{botText("执行模式", "Execution mode")}</Text>
+                        {(
+                          [
+                            ["single", "单任务", "Single task"],
+                            ["shared", "共用会话子任务", "Shared-session tasks"],
+                            ["independent", "独立会话并行子任务", "Independent parallel tasks"],
+                          ] as const
+                        ).map(([value, zh, en]) => (
+                          <BotRow
+                            key={value}
+                            title={(mode === value ? "✓ " : "") + botText(zh, en)}
+                            disabled={archived || busy || (value !== "single" && !options.length)}
+                            onPress={() =>
+                              patch(index, {
+                                fanout: workflowTaskModeConfig(value, options, stage.fanout),
+                                ...(value !== "single"
+                                  ? { interactionMode: undefined, requireApproval: true }
+                                  : {}),
+                              })
+                            }
+                          />
+                        ))}
+                        {stage.fanout ? (
+                          <>
+                            <Text style={styles.label}>
+                              {botText("任务清单来源", "Task manifest")}
+                            </Text>
+                            {options.map(({ label, sourceStageIndex, manifestPath }) => (
+                              <BotRow
+                                key={sourceStageIndex + ":" + manifestPath}
+                                disabled={archived || busy}
+                                title={
+                                  (stage.fanout?.sourceStageIndex === sourceStageIndex &&
+                                  stage.fanout.manifestPath === manifestPath
+                                    ? "✓ "
+                                    : "") + label
+                                }
+                                onPress={() =>
+                                  patch(index, {
+                                    fanout: { ...stage.fanout!, sourceStageIndex, manifestPath },
+                                  })
+                                }
+                              />
+                            ))}
+                            {!options.length ? (
+                              <Text style={{ color: theme.danger }}>
+                                {botText(
+                                  "请在前序阶段声明 JSON 任务清单",
+                                  "Declare a JSON task manifest in an earlier stage",
+                                )}
+                              </Text>
+                            ) : null}
+                            {mode === "independent" ? (
+                              <>
+                                <Text>
+                                  {botText("最大并发任务数（1–4）", "Maximum parallel tasks (1–4)")}
+                                </Text>
+                                <TextInput
+                                  keyboardType="numeric"
+                                  editable={!archived && !busy}
+                                  value={String(stage.fanout.concurrencyLimit)}
+                                  onChangeText={(text) =>
+                                    patch(index, {
+                                      fanout: { ...stage.fanout!, concurrencyLimit: Number(text) },
+                                    })
+                                  }
+                                  style={[
+                                    styles.input,
+                                    { color: theme.text, backgroundColor: theme.background },
+                                  ]}
+                                />
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </View>
+                    );
+                  })()
+                : null}
               <Text style={styles.label}>
                 {botText("机器校验（可选）", "Machine validation (optional)")}
               </Text>

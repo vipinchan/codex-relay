@@ -36,7 +36,10 @@ type BotConversationIdentity = {
   updatedAt?: string;
 };
 
-export function independentBotSessions<T extends BotConversationIdentity>(botId: string, conversations: T[]): T[] {
+export function independentBotSessions<T extends BotConversationIdentity>(
+  botId: string,
+  conversations: T[],
+): T[] {
   return conversations
     .filter((c) => c.kind === "direct" && c.botId === botId && !c.workflow)
     .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));

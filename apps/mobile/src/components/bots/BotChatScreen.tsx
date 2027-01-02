@@ -1,15 +1,19 @@
 import { buildBotRows } from "./bot-timeline";
-import type {
-  InputAnswerKind,
-  BotMessage,
-} from "codex-relay/api-schema";
+import type { InputAnswerKind, BotMessage } from "codex-relay/api-schema";
 import { isChineseAppLocale } from "@/lib/app-locale";
 import { useComputerOperations } from "@/hooks/use-computer-operations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useDesktopPaneRouter } from "@/components/chat/desktop-pane-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { ChatShellHeader } from "@/components/chat/ChatShellHeader";
 import { BoundWorkspacePreview } from "./BoundWorkspacePreview";
@@ -57,7 +61,6 @@ const zh = isChineseAppLocale;
 const tr = (cn: string, en: string) => (zh ? cn : en);
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : tr("操作失败", "Operation failed");
-
 
 const botRowKey = (message: BotMessage) => message.id;
 const isUserBotRow = (message: BotMessage) => message.sender === "user";
@@ -121,8 +124,9 @@ export function BotChatScreen({
   const [stopping, setStopping] = useState(false);
   const [uploadingMaterial, setUploadingMaterial] = useState(false);
   const uploadingMaterialRef = useRef(false);
-  const [taskDisclosure, setTaskDisclosure] = useState<{id:string; expanded:boolean}>();
-  const taskIsExpanded = (id:string) => taskDisclosure?.id === id ? taskDisclosure.expanded : id === messageId;
+  const [taskDisclosure, setTaskDisclosure] = useState<{ id: string; expanded: boolean }>();
+  const taskIsExpanded = (id: string) =>
+    taskDisclosure?.id === id ? taskDisclosure.expanded : id === messageId;
   const [focused, setFocused] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(initialPreview);
   const [markdownPath, setMarkdownPath] = useState<string>();
@@ -132,9 +136,20 @@ export function BotChatScreen({
   const resizeStart = useRef(420);
   const widePreview = layoutWidth >= 800;
   const clampedPreviewWidth = Math.max(320, Math.min(previewWidth, layoutWidth - 420));
-  const resizeGesture = useMemo(() => Gesture.Pan().runOnJS(true)
-    .onBegin(() => { resizeStart.current = clampedPreviewWidth; })
-    .onUpdate((event) => setPreviewWidth(Math.max(320, Math.min(layoutWidth - 420, resizeStart.current - event.translationX)))), [clampedPreviewWidth, layoutWidth]);
+  const resizeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .onBegin(() => {
+          resizeStart.current = clampedPreviewWidth;
+        })
+        .onUpdate((event) =>
+          setPreviewWidth(
+            Math.max(320, Math.min(layoutWidth - 420, resizeStart.current - event.translationX)),
+          ),
+        ),
+    [clampedPreviewWidth, layoutWidth],
+  );
 
   const conversationQuery = useQuery({
     queryKey: ["bot-conversation", serverUrl, conversationId],
@@ -150,7 +165,12 @@ export function BotChatScreen({
     queryKey: ["bot-messages", serverUrl, conversationId],
     queryFn: () => listBotMessages(conversationId),
     refetchInterval: (query) =>
-      query.state.data?.messages.some((message) => message.status === "running") ? 1500 : focused && (conversationQuery.data?.kind === "group" || !!conversationQuery.data?.workflow) ? 3000 : false,
+      query.state.data?.messages.some((message) => message.status === "running")
+        ? 1500
+        : focused &&
+            (conversationQuery.data?.kind === "group" || !!conversationQuery.data?.workflow)
+          ? 3000
+          : false,
   });
   const timelineKey = `${serverUrl}:${conversationId}:${memberThreadId ?? ""}`;
   const { olderMessages, hasOlder, loadEarlier } = useBotMessageHistory(
@@ -184,22 +204,49 @@ export function BotChatScreen({
   const memberWorkspace = memberView
     ? resolveBoundWorkspace(conversation, bindings.data ?? [], memberBotId, memberThreadId)
     : undefined;
-  const workspacePath = memberView ? memberWorkspace : conversation?.kind === "direct" ? conversation.workspacePath : undefined;
+  const workspacePath = memberView
+    ? memberWorkspace
+    : conversation?.kind === "direct"
+      ? conversation.workspacePath
+      : undefined;
   const workflow = conversation?.workflow;
   const workflowRun = useQuery({
     queryKey: ["workflow-run", serverUrl, workflow?.runId],
     queryFn: () => getWorkflowRun(workflow!.runId),
     enabled: !!workflow?.runId,
-    refetchInterval: (query) => focused && workflow?.runId &&
-      !["completed","cancelled"].includes(query.state.data?.state ?? "") ? 1500 : false,
+    refetchInterval: (query) =>
+      focused &&
+      workflow?.runId &&
+      !["completed", "cancelled"].includes(query.state.data?.state ?? "")
+        ? 1500
+        : false,
   });
   const boundStage = workflowRun.data?.stages.find((stage) => stage.id === workflow?.stageId);
   const nodeState = boundStage?.state;
   const frozenRole = directBot
-    ? [boundStage?.producerConfig, boundStage?.reviewerConfig].find((role) => role?.id === directBot.id) ?? undefined
+    ? ([boundStage?.producerConfig, boundStage?.reviewerConfig].find(
+        (role) => role?.id === directBot.id,
+      ) ?? undefined)
     : undefined;
-  const stateLabels: Record<string, string> = { pending:"待启动", running:"执行中", waiting_collaboration:"待协作", waiting_review:"待验收", reviewing:"评审中", accepted:"已通过", rejected:"已驳回", blocked:"已阻塞", failed:"失败", cancelled:"已取消", waiting_manual:"待人工", waiting_script:"待脚本批准" };
-  const stateLabel = nodeState ? (zh ? stateLabels[nodeState] ?? nodeState : nodeState) : undefined;
+  const stateLabels: Record<string, string> = {
+    pending: "待启动",
+    running: "执行中",
+    waiting_collaboration: "待协作",
+    waiting_review: "待验收",
+    reviewing: "评审中",
+    accepted: "已通过",
+    rejected: "已驳回",
+    blocked: "已阻塞",
+    failed: "失败",
+    cancelled: "已取消",
+    waiting_manual: "待人工",
+    waiting_script: "待脚本批准",
+  };
+  const stateLabel = nodeState
+    ? zh
+      ? (stateLabels[nodeState] ?? nodeState)
+      : nodeState
+    : undefined;
   const openWorkspacePreview = (path?: string) => {
     if (!workspacePath) return;
     setMarkdownPath(path);
@@ -207,17 +254,26 @@ export function BotChatScreen({
   };
   const hasRunning = messages.some((message) => message.status === "running");
   const pendingInput = pendingBotInputRequest(messages);
-  const [answeredInputId,setAnsweredInputId]=useState<string>();
-  const activeInput=pendingInput?.id!==answeredInputId?pendingInput:undefined;
-  const respondInput=async (decision:"approve"|"cancel",answers?:string[][],answerKinds?:InputAnswerKind[])=>{
-    if(!activeInput)return false;
+  const [answeredInputId, setAnsweredInputId] = useState<string>();
+  const activeInput = pendingInput?.id !== answeredInputId ? pendingInput : undefined;
+  const respondInput = async (
+    decision: "approve" | "cancel",
+    answers?: string[][],
+    answerKinds?: InputAnswerKind[],
+  ) => {
+    if (!activeInput) return false;
     try {
-      await resolveApproval(activeInput.id,{decision,...(answers?{answerGroups:answers,answerKinds,answers:answers.map(group=>group[0]??"")}:{})});
+      await resolveApproval(activeInput.id, {
+        decision,
+        ...(answers
+          ? { answerGroups: answers, answerKinds, answers: answers.map((group) => group[0] ?? "") }
+          : {}),
+      });
       setAnsweredInputId(activeInput.id);
-      await Promise.all([messagesQuery.refetch(),conversationQuery.refetch()]);
+      await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
       return true;
-    } catch(error) {
-      Alert.alert(tr("回答失败","Answer failed"),errorText(error));
+    } catch (error) {
+      Alert.alert(tr("回答失败", "Answer failed"), errorText(error));
       void messagesQuery.refetch();
       return false;
     }
@@ -288,18 +344,30 @@ export function BotChatScreen({
     try {
       const upload = await pickManualUpload();
       if (!upload) return;
-      await uploadWorkflowCollaborationMaterial(workflow.attemptId,{
-        conversationId, expectedTurnId:workflow.collaborationTurnId, requestId:createUuidV4(), upload
+      await uploadWorkflowCollaborationMaterial(workflow.attemptId, {
+        conversationId,
+        expectedTurnId: workflow.collaborationTurnId,
+        requestId: createUuidV4(),
+        upload,
       });
-      await Promise.all([messagesQuery.refetch(),conversationQuery.refetch()]);
-    } catch (error) { Alert.alert(tr("资料上传失败","Material upload failed"),errorText(error)); }
-    finally { uploadingMaterialRef.current = false; setUploadingMaterial(false); }
+      await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
+    } catch (error) {
+      Alert.alert(tr("资料上传失败", "Material upload failed"), errorText(error));
+    } finally {
+      uploadingMaterialRef.current = false;
+      setUploadingMaterial(false);
+    }
   }
   async function stopReply() {
     if (stopping) return;
     setStopping(true);
     try {
-      await stopBotConversation(conversationId, memberView && memberBotId && memberThreadId ? {botId:memberBotId,threadId:memberThreadId} : undefined);
+      await stopBotConversation(
+        conversationId,
+        memberView && memberBotId && memberThreadId
+          ? { botId: memberBotId, threadId: memberThreadId }
+          : undefined,
+      );
       await queryClient.invalidateQueries({
         queryKey: ["bot-messages", serverUrl, conversationId],
       });
@@ -324,256 +392,431 @@ export function BotChatScreen({
         Platform.OS === "web" && { flex: 1, minHeight: 0, overflow: "hidden" },
       ]}
     >
-      <View style={{flex:1, minHeight:0, flexDirection: widePreview ? "row" : "column"}} onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}>
-      <View style={{flex:1, minHeight:0, minWidth:0, display: previewOpen && !!workspacePath && !widePreview ? "none" : "flex"}}>
-      <ChatShellHeader
-        leadingAction={{label: tr("返回", "Back"), icon: "back", onPress: onBack ?? (() => {
-          if (workflow && !router.canGoBack()) {
-            const navigation = workflowSessionReturn(workflow, fromWorkflowRunId, false);
-            if (navigation.action === "replace") router.replace(navigation.href);
-          } else router.back();
-        })}}
-        title={memberView ? (member?.name ?? tr("成员会话", "Member session")) : directBot?.name ?? conversation?.name ?? tr("聊天", "Chat")}
-        subtitle={workspacePath ?? (conversation?.kind === "group" && !memberView ? `${conversation.botIds.length} BOT · ${conversation.workspacePath}` : tr("执行目录待确认", "Workspace unconfirmed"))}
-        titleActionLabel={memberView || conversation?.kind === "direct" ? tr("会话配置", "Session settings") : tr("群设置", "Group settings")}
-        onTitlePress={conversation ? openGroupSettings : undefined}
-        trailingActions={conversation?.kind === "group" && !memberView ? [{ label: tr("群设置", "Group settings"), icon:"controls", onPress:openGroupSettings }] : [
-          {label:tr("刷新会话","Refresh conversation"), icon:"refresh", onPress: () => { void Promise.all([messagesQuery.refetch(),conversationQuery.refetch(),bindings.refetch()]); }},
-          {label:tr("工作区预览","Workspace preview"), icon: previewOpen ? "previewHide" : "preview", disabled: !workspacePath, onPress: () => previewOpen ? setPreviewOpen(false) : openWorkspacePreview()},
-        ]}
-      />
-      <Content
-        {...(plainLayout ? {} : { interpolator: "ios" as const })}
-        style={[
-          styles.content,
-          plainLayout && { flex: 1, minHeight: 0 },
-          Platform.OS === "web" && { overflow: "hidden" },
-        ]}
+      <View
+        style={{ flex: 1, minHeight: 0, flexDirection: widePreview ? "row" : "column" }}
+        onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}
       >
-        {conversationQuery.error ? (
-          <Text style={styles.error}>{errorText(conversationQuery.error)}</Text>
-        ) : null}
-        <MessageList
-          controller={controller}
-          extraData={taskDisclosure ?? messageId}
-          renderItem={({ item }) =>
-            workflow && item.sender === "user" && item.seq === 1 ? (
-              <View>
-                <Pressable accessibilityRole="button" accessibilityLabel={taskIsExpanded(item.id) ? tr("折叠节点任务","Collapse stage task") : tr("展开节点任务","Expand stage task")} accessibilityState={{expanded:taskIsExpanded(item.id)}} onPress={() => setTaskDisclosure((value) => ({id:item.id,expanded:!(value?.id === item.id ? value.expanded : item.id === messageId)}))}
-                  style={{margin:12,padding:12,borderRadius:10,backgroundColor:theme.backgroundElement,flexDirection:"row",alignItems:"center",gap:8}}>
-                  <Icon name={taskIsExpanded(item.id) ? "expand" : "chevronRight"} size={16} tintColor={theme.textSecondary}/>
-                  <Text style={{flex:1,fontWeight:"600"}}>{tr("节点任务 · 完整指令","Stage task · Full instruction")}</Text>
-                </Pressable>
-                {taskIsExpanded(item.id) ? <BotDirectMessageRow message={item} isSource={item.id === messageId} isActiveReply={false}
-                  onOpenMarkdownAttachment={(target)=> {const path=botPreviewMarkdownPath(target.path,workspacePath); if(path && workspacePath) openWorkspacePreview(path);}} /> : null}
-              </View>
-            ) : conversation?.kind === "direct" || memberView || item.sender === "user" ? (
-              <BotDirectMessageRow
-                message={item}
-                isActiveReply={item.id === activeReplyId}
-                isSource={item.id === messageId}
-                onOpenMarkdownAttachment={(target) => {
-                  const path = botPreviewMarkdownPath(target.path, workspacePath);
-                  if (path && workspacePath) openWorkspacePreview(path);
-                  else if (conversation?.kind === "group" && !memberView) router.push({pathname:"/bot-preview/[conversationId]",params:{conversationId,filePath:target.path}});
-                }}
-              />
-            ) : (
-              <BotMessageRow
-                message={item}
-                bot={bots.find((bot) => bot.id === item.botId)}
-                markdownStyle={markdownStyle}
-                onOpenMember={groupMemberAvatarRoute(item) ? () => {
-                  const route = groupMemberAvatarRoute(item);
-                  if (route) router.push(route);
-                } : undefined}
-                isActiveReply={item.id === activeReplyId}
-                isSource={item.id === messageId}
-              />
-            )
-          }
-          contentContainerStyle={styles.timeline}
-          ListEmptyComponent={
-            messagesQuery.isLoading ? (
-              <ActivityIndicator color={accent} />
-            ) : (
-              <Text style={styles.empty}>
-                {tr("发送消息，开始对话。", "Send a message to begin.")}
-              </Text>
-            )
-          }
-        />
-        <Composer style={Platform.OS === "web" ? { flexShrink: 0 } : undefined}>
-          {messagesQuery.error ? (
-            <Pressable onPress={() => void messagesQuery.refetch()}>
-              <Text style={styles.error}>
-                {errorText(messagesQuery.error)} · {tr("点击重试", "Tap to retry")}
-              </Text>
-            </Pressable>
-          ) : null}
-          {messageId &&
-          (controller.sourceStatus === "looking" || controller.sourceStatus === "unavailable") ? (
-            <Text style={styles.sourceNotice}>
-              {controller.sourceStatus === "looking"
-                ? tr("正在查找来源消息…", "Finding source message…")
-                : tr("找不到这条来源消息", "Source message is unavailable")}
-            </Text>
-          ) : null}
-          {hasRunning && !memberView && !conversation?.workflow ? (
-            <View style={styles.progressRow}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={stopping}
-                onPress={() => void stopReply()}
-              >
-                <Text style={styles.stopText}>
-                  {stopping ? tr("停止中…", "Stopping…") : tr("停止", "Stop")}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
-          {activeInput ? (
-            <View>
-              <InputRequestSheet key={activeInput.id} questions={activeInput.questions} autoOpen
-                onSubmit={(answers,kinds)=>respondInput("approve",answers,kinds)}
-                onSkip={()=>respondInput("cancel")} />
-            </View>
-          ) : conversation?.kind === "direct" ? (
-            conversation.workflow ? (
-              <View>
-                {conversation.workflow.collaborationTurnId && directBot ? (
-                  <>
-                    <BotDirectComposer
-                      key={conversationId + ":collaboration"}
-                      conversation={conversation}
-                      bot={directBot}
-                      isFocused={focused}
-                      hasRunning={hasRunning}
-                      workflowLocked
-                      frozenRole={frozenRole}
-                      onAttachFile={attachWorkflowMaterial}
-                      uploadingFile={uploadingMaterial}
-                      onCancel={() => undefined}
-                      onSent={async () => {
-                        await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
-                      }}
-                    />
-                    {!!boundStage?.pendingQuestions?.length && <View style={{padding:10,gap:4}}>
-                      <Text style={styles.empty}>{tr("仍有待确认事项，请在原会话继续沟通后确认。","A decision is still open. Continue the conversation and confirm it.")}</Text>
-                      {boundStage.pendingQuestions.map((q,i)=><Text key={i}>{q}</Text>)}
-                    </View>}
+        <View
+          style={{
+            flex: 1,
+            minHeight: 0,
+            minWidth: 0,
+            display: previewOpen && !!workspacePath && !widePreview ? "none" : "flex",
+          }}
+        >
+          <ChatShellHeader
+            leadingAction={{
+              label: tr("返回", "Back"),
+              icon: "back",
+              onPress:
+                onBack ??
+                (() => {
+                  if (workflow && !router.canGoBack()) {
+                    const navigation = workflowSessionReturn(workflow, fromWorkflowRunId, false);
+                    if (navigation.action === "replace") router.replace(navigation.href);
+                  } else router.back();
+                }),
+            }}
+            title={
+              memberView
+                ? (member?.name ?? tr("成员会话", "Member session"))
+                : (directBot?.name ?? conversation?.name ?? tr("聊天", "Chat"))
+            }
+            subtitle={
+              workspacePath ??
+              (conversation?.kind === "group" && !memberView
+                ? `${conversation.botIds.length} BOT · ${conversation.workspacePath}`
+                : tr("执行目录待确认", "Workspace unconfirmed"))
+            }
+            titleActionLabel={
+              memberView || conversation?.kind === "direct"
+                ? tr("会话配置", "Session settings")
+                : tr("群设置", "Group settings")
+            }
+            onTitlePress={conversation ? openGroupSettings : undefined}
+            trailingActions={
+              conversation?.kind === "group" && !memberView
+                ? [
+                    {
+                      label: tr("群设置", "Group settings"),
+                      icon: "controls",
+                      onPress: openGroupSettings,
+                    },
+                  ]
+                : [
+                    {
+                      label: tr("刷新会话", "Refresh conversation"),
+                      icon: "refresh",
+                      onPress: () => {
+                        void Promise.all([
+                          messagesQuery.refetch(),
+                          conversationQuery.refetch(),
+                          bindings.refetch(),
+                        ]);
+                      },
+                    },
+                    {
+                      label: tr("工作区预览", "Workspace preview"),
+                      icon: previewOpen ? "previewHide" : "preview",
+                      disabled: !workspacePath,
+                      onPress: () => (previewOpen ? setPreviewOpen(false) : openWorkspacePreview()),
+                    },
+                  ]
+            }
+          />
+          <Content
+            {...(plainLayout ? {} : { interpolator: "ios" as const })}
+            style={[
+              styles.content,
+              plainLayout && { flex: 1, minHeight: 0 },
+              Platform.OS === "web" && { overflow: "hidden" },
+            ]}
+          >
+            {conversationQuery.error ? (
+              <Text style={styles.error}>{errorText(conversationQuery.error)}</Text>
+            ) : null}
+            <MessageList
+              controller={controller}
+              extraData={taskDisclosure ?? messageId}
+              renderItem={({ item }) =>
+                workflow && item.sender === "user" && item.seq === 1 ? (
+                  <View>
                     <Pressable
                       accessibilityRole="button"
-                      disabled={!!boundStage?.pendingQuestions?.length}
-                      accessibilityState={{disabled:!!boundStage?.pendingQuestions?.length}}
-                      style={[styles.loadMore,!!boundStage?.pendingQuestions?.length&&{opacity:0.4}]}
-                      onPress={() => {
-                        const workflow = conversation.workflow!;
-                        if (!workflow.collaborationTurnId || uploadingMaterialRef.current || hasRunning) return;
-                        const title = tr("提交阶段验收？", "Submit stage for review?");
-                        const message = tr(
-                          "提交当前结果和声明成果文件，之后进入模板规定的门禁。",
-                          "Submit the current result and declared files to the configured gates.",
-                        );
-                        const submit = () =>
-                          void submitWorkflowCollaboration(workflow.attemptId, {
-                            conversationId,
-                            expectedTurnId: workflow.collaborationTurnId!,
-                          })
-                            .then(() => Promise.all([conversationQuery.refetch(),workflowRun.refetch()]))
-                            .catch((error) => {
-                              const failure = tr("提交失败", "Submission failed");
-                              if (Platform.OS === "web")
-                                globalThis.alert(failure + "\n" + errorText(error));
-                              else Alert.alert(failure, errorText(error));
-                            });
-                        // React Native Web's Alert.alert does not invoke native action callbacks.
-                        if (Platform.OS === "web") {
-                          if (globalThis.confirm(title + "\n" + message)) submit();
-                        } else {
-                          Alert.alert(title, message, [
-                            { text: tr("取消", "Cancel"), style: "cancel" },
-                            { text: tr("提交", "Submit"), onPress: submit },
-                          ]);
-                        }
+                      accessibilityLabel={
+                        taskIsExpanded(item.id)
+                          ? tr("折叠节点任务", "Collapse stage task")
+                          : tr("展开节点任务", "Expand stage task")
+                      }
+                      accessibilityState={{ expanded: taskIsExpanded(item.id) }}
+                      onPress={() =>
+                        setTaskDisclosure((value) => ({
+                          id: item.id,
+                          expanded: !(value?.id === item.id
+                            ? value.expanded
+                            : item.id === messageId),
+                        }))
+                      }
+                      style={{
+                        margin: 12,
+                        padding: 12,
+                        borderRadius: 10,
+                        backgroundColor: theme.backgroundElement,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
                       }}
                     >
-                      <Text style={styles.empty}>
-                        {tr("提交阶段验收", "Submit stage for review")}
+                      <Icon
+                        name={taskIsExpanded(item.id) ? "expand" : "chevronRight"}
+                        size={16}
+                        tintColor={theme.textSecondary}
+                      />
+                      <Text style={{ flex: 1, fontWeight: "600" }}>
+                        {tr("节点任务 · 完整指令", "Stage task · Full instruction")}
                       </Text>
                     </Pressable>
-                  </>
-                ) : (
-                  <WorkflowSupplementComposer
-                    key={conversationId + ":" + conversation.workflow.attemptId}
-                    conversationId={conversationId}
-                    botName={directBot?.name}
-                    frozenRole={frozenRole}
-                    attemptId={conversation.workflow.attemptId}
-                    turnId={conversation.workflow.supplementTurnId}
-                    send={sendWorkflowSupplement}
-                    onSent={async () => {
-                      await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
+                    {taskIsExpanded(item.id) ? (
+                      <BotDirectMessageRow
+                        message={item}
+                        isSource={item.id === messageId}
+                        isActiveReply={false}
+                        onOpenMarkdownAttachment={(target) => {
+                          const path = botPreviewMarkdownPath(target.path, workspacePath);
+                          if (path && workspacePath) openWorkspacePreview(path);
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : conversation?.kind === "direct" || memberView || item.sender === "user" ? (
+                  <BotDirectMessageRow
+                    message={item}
+                    isActiveReply={item.id === activeReplyId}
+                    isSource={item.id === messageId}
+                    onOpenMarkdownAttachment={(target) => {
+                      const path = botPreviewMarkdownPath(target.path, workspacePath);
+                      if (path && workspacePath) openWorkspacePreview(path);
+                      else if (conversation?.kind === "group" && !memberView)
+                        router.push({
+                          pathname: "/bot-preview/[conversationId]",
+                          params: { conversationId, filePath: target.path },
+                        });
                     }}
                   />
-                )}
-                {!workflow?.collaborationTurnId && !workflow?.supplementTurnId ? <Text style={styles.empty}>
-                  {stateLabel ? stateLabel + " · " : ""}{tr("当前节点会话只读","This node session is read-only")}
-                </Text> : null}
-              </View>
-            ) : directBot?.archivedAt ? (
-              <Text style={styles.empty}>
-                {tr("BOT 已归档，历史会话只读。", "BOT archived. History is read-only.")}
-              </Text>
-            ) : directBot ? (
-              <BotDirectComposer
-                key={`${serverUrl}:${conversationId}`}
-                conversation={conversation}
-                bot={directBot}
-                isFocused={focused}
-                hasRunning={hasRunning}
-                onCancel={() => void stopReply()}
-                onSent={refreshMessagesAfterSend}
-              />
-            ) : (
-              <Pressable onPress={() => void botsQuery.refetch()} style={styles.loadMore}>
-                <Text style={botsQuery.error ? styles.error : styles.empty}>
-                  {botsQuery.error
-                    ? `${errorText(botsQuery.error)} · ${tr("点击重试", "Tap to retry")}`
-                    : botsQuery.isPending
-                      ? tr("正在加载 BOT…", "Loading BOT…")
-                      : tr("BOT 不可用", "BOT is unavailable")}
-                </Text>
-              </Pressable>
-            )
-          ) : conversation?.kind === "group" && memberView ? (
-            member && !member.archivedAt && memberBotId && memberThreadId && memberWorkspace ? (
-              <BotDirectComposer key={`${serverUrl}:${conversationId}:${memberThreadId}`}
-                conversation={conversation} bot={member} isFocused={focused}
-                member={{botId:memberBotId,threadId:memberThreadId,workspacePath:memberWorkspace}}
-                hasRunning={hasRunning} onCancel={() => void stopReply()} onSent={refreshMessagesAfterSend} />
-            ) : <Text style={styles.empty}>{tr("成员原会话不可用，返回群聊核对。","Original member session unavailable. Return to the group.")}</Text>
-          ) : conversation?.kind === "group" ? (
-            <BotComposer
-              key={`${serverUrl}:${conversationId}`}
-              conversation={conversation}
-              bots={bots.filter((bot) => !bot.archivedAt)}
-              hasRunning={hasRunning}
-              onCancel={() => void stopReply()}
-              onSent={refreshMessagesAfterSend}
+                ) : (
+                  <BotMessageRow
+                    message={item}
+                    bot={bots.find((bot) => bot.id === item.botId)}
+                    markdownStyle={markdownStyle}
+                    onOpenMember={
+                      groupMemberAvatarRoute(item)
+                        ? () => {
+                            const route = groupMemberAvatarRoute(item);
+                            if (route) router.push(route);
+                          }
+                        : undefined
+                    }
+                    isActiveReply={item.id === activeReplyId}
+                    isSource={item.id === messageId}
+                  />
+                )
+              }
+              contentContainerStyle={styles.timeline}
+              ListEmptyComponent={
+                messagesQuery.isLoading ? (
+                  <ActivityIndicator color={accent} />
+                ) : (
+                  <Text style={styles.empty}>
+                    {tr("发送消息，开始对话。", "Send a message to begin.")}
+                  </Text>
+                )
+              }
             />
-          ) : null}
-        </Composer>
-      </Content>
-      </View>
-      {previewOpen && workspacePath ? <>
-        {widePreview ? <GestureDetector gesture={resizeGesture}><View accessibilityLabel={tr("调整预览宽度", "Resize workspace preview")}
-          style={{width:8, alignItems:"center",justifyContent:"center"}}><View style={{width:3,height:36,borderRadius:3,backgroundColor:theme.borderStrong}} /></View></GestureDetector> : null}
-        <View style={widePreview ? {width:clampedPreviewWidth,minHeight:0} : {flex:1,minHeight:0}}>
-          <BoundWorkspacePreview workspacePath={workspacePath} running={hasRunning}
-            markdownTarget={markdownPath ? {path:markdownPath, workspacePath} : undefined} onClose={() => setPreviewOpen(false)} />
+            <Composer style={Platform.OS === "web" ? { flexShrink: 0 } : undefined}>
+              {messagesQuery.error ? (
+                <Pressable onPress={() => void messagesQuery.refetch()}>
+                  <Text style={styles.error}>
+                    {errorText(messagesQuery.error)} · {tr("点击重试", "Tap to retry")}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {messageId &&
+              (controller.sourceStatus === "looking" ||
+                controller.sourceStatus === "unavailable") ? (
+                <Text style={styles.sourceNotice}>
+                  {controller.sourceStatus === "looking"
+                    ? tr("正在查找来源消息…", "Finding source message…")
+                    : tr("找不到这条来源消息", "Source message is unavailable")}
+                </Text>
+              ) : null}
+              {hasRunning && !memberView && !conversation?.workflow ? (
+                <View style={styles.progressRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={stopping}
+                    onPress={() => void stopReply()}
+                  >
+                    <Text style={styles.stopText}>
+                      {stopping ? tr("停止中…", "Stopping…") : tr("停止", "Stop")}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {activeInput ? (
+                <View>
+                  <InputRequestSheet
+                    key={activeInput.id}
+                    questions={activeInput.questions}
+                    autoOpen
+                    onSubmit={(answers, kinds) => respondInput("approve", answers, kinds)}
+                    onSkip={() => respondInput("cancel")}
+                  />
+                </View>
+              ) : conversation?.kind === "direct" ? (
+                conversation.workflow ? (
+                  <View>
+                    {conversation.workflow.collaborationTurnId && directBot ? (
+                      <>
+                        <BotDirectComposer
+                          key={conversationId + ":collaboration"}
+                          conversation={conversation}
+                          bot={directBot}
+                          isFocused={focused}
+                          hasRunning={hasRunning}
+                          workflowLocked
+                          frozenRole={frozenRole}
+                          onAttachFile={attachWorkflowMaterial}
+                          uploadingFile={uploadingMaterial}
+                          onCancel={() => undefined}
+                          onSent={async () => {
+                            await Promise.all([
+                              messagesQuery.refetch(),
+                              conversationQuery.refetch(),
+                            ]);
+                          }}
+                        />
+                        {!!boundStage?.pendingQuestions?.length && (
+                          <View style={{ padding: 10, gap: 4 }}>
+                            <Text style={styles.empty}>
+                              {tr(
+                                "仍有待确认事项，请在原会话继续沟通后确认。",
+                                "A decision is still open. Continue the conversation and confirm it.",
+                              )}
+                            </Text>
+                            {boundStage.pendingQuestions.map((q, i) => (
+                              <Text key={i}>{q}</Text>
+                            ))}
+                          </View>
+                        )}
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={!!boundStage?.pendingQuestions?.length}
+                          accessibilityState={{ disabled: !!boundStage?.pendingQuestions?.length }}
+                          style={[
+                            styles.loadMore,
+                            !!boundStage?.pendingQuestions?.length && { opacity: 0.4 },
+                          ]}
+                          onPress={() => {
+                            const workflow = conversation.workflow!;
+                            if (
+                              !workflow.collaborationTurnId ||
+                              uploadingMaterialRef.current ||
+                              hasRunning
+                            )
+                              return;
+                            const title = tr("提交阶段验收？", "Submit stage for review?");
+                            const message = tr(
+                              "提交当前结果和声明成果文件，之后进入模板规定的门禁。",
+                              "Submit the current result and declared files to the configured gates.",
+                            );
+                            const submit = () =>
+                              void submitWorkflowCollaboration(workflow.attemptId, {
+                                conversationId,
+                                expectedTurnId: workflow.collaborationTurnId!,
+                              })
+                                .then(() =>
+                                  Promise.all([conversationQuery.refetch(), workflowRun.refetch()]),
+                                )
+                                .catch((error) => {
+                                  const failure = tr("提交失败", "Submission failed");
+                                  if (Platform.OS === "web")
+                                    globalThis.alert(failure + "\n" + errorText(error));
+                                  else Alert.alert(failure, errorText(error));
+                                });
+                            // React Native Web's Alert.alert does not invoke native action callbacks.
+                            if (Platform.OS === "web") {
+                              if (globalThis.confirm(title + "\n" + message)) submit();
+                            } else {
+                              Alert.alert(title, message, [
+                                { text: tr("取消", "Cancel"), style: "cancel" },
+                                { text: tr("提交", "Submit"), onPress: submit },
+                              ]);
+                            }
+                          }}
+                        >
+                          <Text style={styles.empty}>
+                            {tr("提交阶段验收", "Submit stage for review")}
+                          </Text>
+                        </Pressable>
+                      </>
+                    ) : (
+                      <WorkflowSupplementComposer
+                        key={conversationId + ":" + conversation.workflow.attemptId}
+                        conversationId={conversationId}
+                        botName={directBot?.name}
+                        frozenRole={frozenRole}
+                        attemptId={conversation.workflow.attemptId}
+                        turnId={conversation.workflow.supplementTurnId}
+                        send={sendWorkflowSupplement}
+                        onSent={async () => {
+                          await Promise.all([messagesQuery.refetch(), conversationQuery.refetch()]);
+                        }}
+                      />
+                    )}
+                    {!workflow?.collaborationTurnId && !workflow?.supplementTurnId ? (
+                      <Text style={styles.empty}>
+                        {stateLabel ? stateLabel + " · " : ""}
+                        {tr("当前节点会话只读", "This node session is read-only")}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : directBot?.archivedAt ? (
+                  <Text style={styles.empty}>
+                    {tr("BOT 已归档，历史会话只读。", "BOT archived. History is read-only.")}
+                  </Text>
+                ) : directBot ? (
+                  <BotDirectComposer
+                    key={`${serverUrl}:${conversationId}`}
+                    conversation={conversation}
+                    bot={directBot}
+                    isFocused={focused}
+                    hasRunning={hasRunning}
+                    onCancel={() => void stopReply()}
+                    onSent={refreshMessagesAfterSend}
+                  />
+                ) : (
+                  <Pressable onPress={() => void botsQuery.refetch()} style={styles.loadMore}>
+                    <Text style={botsQuery.error ? styles.error : styles.empty}>
+                      {botsQuery.error
+                        ? `${errorText(botsQuery.error)} · ${tr("点击重试", "Tap to retry")}`
+                        : botsQuery.isPending
+                          ? tr("正在加载 BOT…", "Loading BOT…")
+                          : tr("BOT 不可用", "BOT is unavailable")}
+                    </Text>
+                  </Pressable>
+                )
+              ) : conversation?.kind === "group" && memberView ? (
+                member && !member.archivedAt && memberBotId && memberThreadId && memberWorkspace ? (
+                  <BotDirectComposer
+                    key={`${serverUrl}:${conversationId}:${memberThreadId}`}
+                    conversation={conversation}
+                    bot={member}
+                    isFocused={focused}
+                    member={{
+                      botId: memberBotId,
+                      threadId: memberThreadId,
+                      workspacePath: memberWorkspace,
+                    }}
+                    hasRunning={hasRunning}
+                    onCancel={() => void stopReply()}
+                    onSent={refreshMessagesAfterSend}
+                  />
+                ) : (
+                  <Text style={styles.empty}>
+                    {tr(
+                      "成员原会话不可用，返回群聊核对。",
+                      "Original member session unavailable. Return to the group.",
+                    )}
+                  </Text>
+                )
+              ) : conversation?.kind === "group" ? (
+                <BotComposer
+                  key={`${serverUrl}:${conversationId}`}
+                  conversation={conversation}
+                  bots={bots.filter((bot) => !bot.archivedAt)}
+                  hasRunning={hasRunning}
+                  onCancel={() => void stopReply()}
+                  onSent={refreshMessagesAfterSend}
+                />
+              ) : null}
+            </Composer>
+          </Content>
         </View>
-      </> : null}
+        {previewOpen && workspacePath ? (
+          <>
+            {widePreview ? (
+              <GestureDetector gesture={resizeGesture}>
+                <View
+                  accessibilityLabel={tr("调整预览宽度", "Resize workspace preview")}
+                  style={{ width: 8, alignItems: "center", justifyContent: "center" }}
+                >
+                  <View
+                    style={{
+                      width: 3,
+                      height: 36,
+                      borderRadius: 3,
+                      backgroundColor: theme.borderStrong,
+                    }}
+                  />
+                </View>
+              </GestureDetector>
+            ) : null}
+            <View
+              style={
+                widePreview
+                  ? { width: clampedPreviewWidth, minHeight: 0 }
+                  : { flex: 1, minHeight: 0 }
+              }
+            >
+              <BoundWorkspacePreview
+                workspacePath={workspacePath}
+                running={hasRunning}
+                markdownTarget={markdownPath ? { path: markdownPath, workspacePath } : undefined}
+                onClose={() => setPreviewOpen(false)}
+              />
+            </View>
+          </>
+        ) : null}
       </View>
     </Screen>
   );

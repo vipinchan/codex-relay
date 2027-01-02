@@ -11,13 +11,13 @@ export default function WorkflowRun() {
   }>();
   return (
     <DesktopDetailFrame owner="workflow">
-    <WorkflowRunDetail
-      id={id}
-      focusedStageId={stageId}
-      focusedTaskId={taskId}
-      focusedAttemptId={attemptId}
-      focusedReview={review === "1"}
-    />
+      <WorkflowRunDetail
+        id={id}
+        focusedStageId={stageId}
+        focusedTaskId={taskId}
+        focusedAttemptId={attemptId}
+        focusedReview={review === "1"}
+      />
     </DesktopDetailFrame>
   );
 }

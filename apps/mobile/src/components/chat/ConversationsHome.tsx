@@ -210,7 +210,10 @@ export function ConversationsHome({
       const response = await archiveThreadMutation.mutateAsync(threadId);
       unpinThread(threadId);
       if (chatStore$.activeThreadId.peek() === threadId) {
-        setActiveThread(filterSessionList(mergeSessionList(response.threads, bindings.data ?? []), "free", "")[0]?.id);
+        setActiveThread(
+          filterSessionList(mergeSessionList(response.threads, bindings.data ?? []), "free", "")[0]
+            ?.id,
+        );
       }
       hapticSuccess();
       closeThreadActions();
@@ -260,7 +263,12 @@ export function ConversationsHome({
   // The default tab is the free-session inbox. Global search is an explicit
   // discovery view only; managed sessions retain their unique binding and route.
   const filteredThreads = useMemo(
-    () => filterSessionList(threads, searchOpen && searchQuery.trim() && workflowCapability.available ? "all" : "free", searchQuery),
+    () =>
+      filterSessionList(
+        threads,
+        searchOpen && searchQuery.trim() && workflowCapability.available ? "all" : "free",
+        searchQuery,
+      ),
     [threads, workflowCapability.available, searchOpen, searchQuery],
   );
   const sections = useMemo(() => {
@@ -403,11 +411,14 @@ export function ConversationsHome({
           style: [
             styles.screen,
             styles.sidebarContainer,
-            { backgroundColor: insideDesktopShell ? theme.backgroundAlt : theme.background, paddingTop: insideDesktopShell ? 0 : titlebarInset(insets.top) },
+            {
+              backgroundColor: insideDesktopShell ? theme.backgroundAlt : theme.background,
+              paddingTop: insideDesktopShell ? 0 : titlebarInset(insets.top),
+            },
           ],
         }
       : {
-          edges: insideDesktopShell ? [] : ["top", "left", "right"] as const,
+          edges: insideDesktopShell ? [] : (["top", "left", "right"] as const),
           style: [styles.screen, { backgroundColor: theme.background }],
         };
 
@@ -417,7 +428,15 @@ export function ConversationsHome({
         title="Codex"
         searchOpen={searchOpen}
         query={searchQuery}
-        searchLabel={workflowCapability.available ? (zh ? "搜索全部会话" : "Search all conversations") : (zh ? "搜索会话" : "Search conversations")}
+        searchLabel={
+          workflowCapability.available
+            ? zh
+              ? "搜索全部会话"
+              : "Search all conversations"
+            : zh
+              ? "搜索会话"
+              : "Search conversations"
+        }
         closeLabel={zh ? "关闭搜索" : "Close search"}
         clearLabel={zh ? "清除搜索" : "Clear search"}
         onToggleSearch={toggleSearch}
